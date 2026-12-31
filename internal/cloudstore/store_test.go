@@ -798,6 +798,41 @@ func testArcadeProfiles(t *testing.T, st Store) {
 	}
 }
 
+func TestYouTubeDefaults(t *testing.T) { onEachStore(t, testYouTubeDefaults) }
+
+func testYouTubeDefaults(t *testing.T, st Store) {
+	ctx := context.Background()
+	want := YouTubeDefaults{Description: "", Privacy: VideoPublic}
+	save := func(d *YouTubeDefaults) error { *d = want; return nil }
+	if _, err := st.UpdateArcadeProfileYouTubeDefaults(ctx, "arc", "u1", save); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("update without a profile = %v, want ErrNotFound", err)
+	}
+	if err := st.UpsertArcadeProfile(ctx, ArcadeProfile{ArcadeSlug: "arc", UserSub: "u1", DisplayName: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.UpdateArcadeProfileYouTubeDefaults(ctx, "ARC", "u1", save); err != nil || got != want {
+		t.Fatalf("update = (%+v, %v), want %+v", got, err, want)
+	}
+
+	// They outlive a new name, a disconnect, and a change that fails.
+	if err := st.UpsertArcadeProfile(ctx, ArcadeProfile{ArcadeSlug: "arc", UserSub: "u1", DisplayName: "Al"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ClearArcadeProfileYouTubeTokens(ctx, "arc", "u1"); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("refused")
+	if _, err := st.UpdateArcadeProfileYouTubeDefaults(ctx, "arc", "u1", func(d *YouTubeDefaults) error {
+		d.Privacy = VideoPrivate
+		return refused
+	}); !errors.Is(err, refused) {
+		t.Fatalf("refused update = %v", err)
+	}
+	if p, err := st.GetArcadeProfile(ctx, "arc", "u1"); err != nil || p.YouTubeDefaults != want || p.DisplayName != "Al" {
+		t.Fatalf("profile = (%+v, %v), want %+v", p, err, want)
+	}
+}
+
 func TestLiveTimelineAndHLSGenerations(t *testing.T) { onEachStore(t, testLiveTimelineAndHLSGenerations) }
 
 func testLiveTimelineAndHLSGenerations(t *testing.T, st Store) {

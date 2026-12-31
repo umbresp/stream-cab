@@ -110,6 +110,7 @@ export interface UserProfile {
   access: PlayerAccess;
   youtube_connected: boolean;
   needs_reconnect: boolean;
+  youtube_defaults: YouTubeDefaults;
   game_tags?: Record<string, string>;
 }
 
@@ -375,6 +376,12 @@ export type JobStatus = "queued" | "uploading" | "done" | "failed";
 
 /** Who can watch a video on YouTube. */
 export type VideoPrivacy = "public" | "unlisted" | "private";
+
+/** What the upload dialog starts with. */
+export interface YouTubeDefaults {
+  description: string;
+  privacy: VideoPrivacy;
+}
 
 export interface JobItem {
   id: string;

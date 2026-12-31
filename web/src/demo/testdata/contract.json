@@ -363,7 +363,11 @@
         "is_arcade_admin": "boolean",
         "needs_reconnect": "boolean",
         "sub": "string",
-        "youtube_connected": "boolean"
+        "youtube_connected": "boolean",
+        "youtube_defaults": {
+          "description": "string",
+          "privacy": "string"
+        }
       }
     },
     "status": 200
@@ -450,7 +454,11 @@
         "is_arcade_admin": "boolean",
         "needs_reconnect": "boolean",
         "sub": "string",
-        "youtube_connected": "boolean"
+        "youtube_connected": "boolean",
+        "youtube_defaults": {
+          "description": "string",
+          "privacy": "string"
+        }
       }
     },
     "status": 200
@@ -865,6 +873,15 @@
         "slug": "string",
         "timezone": "string",
         "title_prefix": "string"
+      }
+    },
+    "status": 200
+  },
+  "updateYouTubeDefaults": {
+    "body": {
+      "youtube_defaults": {
+        "description": "string",
+        "privacy": "string"
       }
     },
     "status": 200

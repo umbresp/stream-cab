@@ -177,7 +177,7 @@ describe("replies match the real server", () => {
     deleteCab: ({ admin }) => admin.deleteCab("demo-cab-1"),
   };
   // The demo greys out YouTube, so these are never called.
-  const youtube = ["disconnectYouTube", "uploadClip"];
+  const youtube = ["disconnectYouTube", "updateYouTubeDefaults", "uploadClip"];
   // Synchronous URL builder (not a fetch call).
   const nonFetch = ["cabLogsDownloadURL"];
 

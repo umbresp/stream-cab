@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS arcade_profiles (
 	youtube_refresh_token_enc TEXT NOT NULL DEFAULT '',
 	youtube_access_token_enc TEXT NOT NULL DEFAULT '',
 	youtube_token_expiry INTEGER NOT NULL DEFAULT 0,
+	youtube_default_description TEXT NOT NULL DEFAULT '',
+	youtube_default_privacy TEXT NOT NULL DEFAULT '',
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
 	PRIMARY KEY (arcade_slug, user_sub)
@@ -246,6 +248,8 @@ CREATE INDEX IF NOT EXISTS idx_commands_cab_status ON commands(cab_id, status, c
 		`ALTER TABLE arcade_profiles ADD COLUMN youtube_refresh_token_enc TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN youtube_access_token_enc TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN youtube_token_expiry INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE arcade_profiles ADD COLUMN youtube_default_description TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE arcade_profiles ADD COLUMN youtube_default_privacy TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN game_tags_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN game_tag_linked_at_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN auto_save_sessions INTEGER NOT NULL DEFAULT 0`,
@@ -1147,9 +1151,9 @@ func (s *SQLiteStore) GetArcadeProfile(ctx context.Context, arcadeSlug, userSub 
 		created, updated      int64
 	)
 	err := s.db.QueryRowContext(ctx, `
-SELECT arcade_slug, user_sub, display_name, game_tags_json, game_tag_linked_at_json, auto_save_sessions, auto_save_enabled_at, access_status, access_auto_save, access_live_view, access_live_view_level, access_requested_at, youtube_refresh_token_enc, youtube_access_token_enc, youtube_token_expiry, created_at, updated_at
+SELECT arcade_slug, user_sub, display_name, game_tags_json, game_tag_linked_at_json, auto_save_sessions, auto_save_enabled_at, access_status, access_auto_save, access_live_view, access_live_view_level, access_requested_at, youtube_refresh_token_enc, youtube_access_token_enc, youtube_token_expiry, youtube_default_description, youtube_default_privacy, created_at, updated_at
 FROM arcade_profiles WHERE arcade_slug = ? AND user_sub = ?`, arcadeSlug, userSub).
-		Scan(&p.ArcadeSlug, &p.UserSub, &p.DisplayName, &gameTagsJSON, &gameTagLinkedAtJSON, &autoSaveInt, &autoSaveEnabledAt, &p.Access.Status, &p.Access.AutoSave, &p.Access.LiveView, &p.Access.LiveViewLevel, &accessRequestedAt, &refreshEnc, &accessEnc, &ytExpiry, &created, &updated)
+		Scan(&p.ArcadeSlug, &p.UserSub, &p.DisplayName, &gameTagsJSON, &gameTagLinkedAtJSON, &autoSaveInt, &autoSaveEnabledAt, &p.Access.Status, &p.Access.AutoSave, &p.Access.LiveView, &p.Access.LiveViewLevel, &accessRequestedAt, &refreshEnc, &accessEnc, &ytExpiry, &p.YouTubeDefaults.Description, &p.YouTubeDefaults.Privacy, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ArcadeProfile{}, ErrNotFound
 	}
@@ -1379,6 +1383,37 @@ WHERE arcade_slug = ? AND user_sub = ?`,
 		return PlayerAccess{}, err
 	}
 	return access, tx.Commit()
+}
+
+func (s *SQLiteStore) UpdateArcadeProfileYouTubeDefaults(ctx context.Context, arcadeSlug, userSub string, update func(*YouTubeDefaults) error) (YouTubeDefaults, error) {
+	arcadeSlug = strings.ToLower(strings.TrimSpace(arcadeSlug))
+	userSub = strings.TrimSpace(userSub)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return YouTubeDefaults{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var d YouTubeDefaults
+	err = tx.QueryRowContext(ctx, `
+SELECT youtube_default_description, youtube_default_privacy
+FROM arcade_profiles WHERE arcade_slug = ? AND user_sub = ?`, arcadeSlug, userSub).Scan(&d.Description, &d.Privacy)
+	if errors.Is(err, sql.ErrNoRows) {
+		return YouTubeDefaults{}, ErrNotFound
+	}
+	if err != nil {
+		return YouTubeDefaults{}, err
+	}
+	if err := update(&d); err != nil {
+		return YouTubeDefaults{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+UPDATE arcade_profiles SET youtube_default_description = ?, youtube_default_privacy = ?, updated_at = ?
+WHERE arcade_slug = ? AND user_sub = ?`,
+		d.Description, string(d.Privacy), unixNanoOrZero(time.Now()), arcadeSlug, userSub); err != nil {
+		return YouTubeDefaults{}, err
+	}
+	return d, tx.Commit()
 }
 
 func (s *SQLiteStore) ListArcadeProfiles(ctx context.Context, arcadeSlug string) ([]ArcadeProfile, error) {

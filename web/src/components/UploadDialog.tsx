@@ -1,32 +1,27 @@
 import { type FormEvent, useId, useState } from "react";
-import {
-  DEFAULT_VIDEO_DESCRIPTION,
-  PRIVACY_OPTIONS,
-  VIDEO_TITLE_MAX,
-  type VideoSettings,
-  videoTitleLength,
-} from "../lib/youtube";
-import type { ClipItem, VideoPrivacy } from "../types";
+import { VIDEO_TITLE_MAX, type VideoSettings, videoTitleLength } from "../lib/youtube";
+import type { ClipItem, YouTubeDefaults } from "../types";
 import { Field, inputClass, Notice, plainButton, primaryButton } from "./admin/ui";
 import { Modal } from "./Modal";
+import { VideoFields } from "./VideoFields";
 
 /** Lets a player check a clip's title, description and visibility before it goes to YouTube. Mount it to open it. */
 export function UploadDialog({
   clip,
+  defaults,
   onUpload,
   onClose,
 }: {
   clip: ClipItem;
+  defaults: YouTubeDefaults;
   /** Starts the upload. The dialog stays open and shows the error if it rejects. */
   onUpload: (settings: VideoSettings) => Promise<void>;
   onClose: () => void;
 }) {
   const titleId = useId();
   const titleCountId = useId();
-  const privacyHintId = useId();
   const [title, setTitle] = useState(clip.title);
-  const [description, setDescription] = useState(DEFAULT_VIDEO_DESCRIPTION);
-  const [privacy, setPrivacy] = useState<VideoPrivacy>("unlisted");
+  const [video, setVideo] = useState(defaults);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
 
@@ -40,7 +35,7 @@ export function UploadDialog({
     setError("");
     try {
       // The server checks the title and description, and its errors show up here.
-      await onUpload({ title, description, privacy });
+      await onUpload({ ...video, title });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start YouTube upload.");
@@ -73,34 +68,7 @@ export function UploadDialog({
           </p>
         </div>
 
-        <Field label="Description (optional)">
-          <textarea
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className={`${inputClass} py-2.5`}
-          />
-        </Field>
-
-        <div className="space-y-1.5">
-          <Field label="Visibility">
-            <select
-              value={privacy}
-              aria-describedby={privacyHintId}
-              onChange={(e) => setPrivacy(e.target.value as VideoPrivacy)}
-              className={inputClass}
-            >
-              {PRIVACY_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <p id={privacyHintId} className="text-xs text-subtle">
-            {PRIVACY_OPTIONS.find((o) => o.value === privacy)?.hint}
-          </p>
-        </div>
+        <VideoFields value={video} onChange={(change) => setVideo((prev) => ({ ...prev, ...change }))} />
 
         {error ? (
           <div role="alert">

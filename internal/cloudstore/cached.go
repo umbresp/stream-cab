@@ -638,6 +638,16 @@ func (c *CachedStore) UpdateArcadeProfileAccess(ctx context.Context, arcadeSlug,
 	return access, err
 }
 
+func (c *CachedStore) UpdateArcadeProfileYouTubeDefaults(ctx context.Context, arcadeSlug, userSub string, update func(*YouTubeDefaults) error) (YouTubeDefaults, error) {
+	d, err := c.inner.UpdateArcadeProfileYouTubeDefaults(ctx, arcadeSlug, userSub, update)
+	if err == nil {
+		c.mu.Lock()
+		c.invalidateArcadeProfileLocked(arcadeSlug, userSub)
+		c.mu.Unlock()
+	}
+	return d, err
+}
+
 // ListArcadeProfiles caches the arcade profile slice separately from GetArcadeProfile
 // because FirestoreStore.ListArcadeProfiles leaves YouTube OAuth tokens undecrypted.
 func (c *CachedStore) ListArcadeProfiles(ctx context.Context, arcadeSlug string) ([]ArcadeProfile, error) {

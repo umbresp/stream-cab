@@ -123,8 +123,11 @@ type ArcadeProfile struct {
 	YouTubeRefreshToken string               `json:"-" firestore:"-"`
 	YouTubeAccessToken  string               `json:"-" firestore:"-"`
 	YouTubeTokenExpiry  time.Time            `json:"-" firestore:"youtube_token_expiry"`
-	CreatedAt           time.Time            `json:"created_at" firestore:"created_at"`
-	UpdatedAt           time.Time            `json:"updated_at" firestore:"updated_at"`
+	// YouTubeDefaults is empty until the player saves some. Read it through OrStandard. Lists of
+	// profiles can leave it out.
+	YouTubeDefaults YouTubeDefaults `json:"-" firestore:"youtube_defaults"`
+	CreatedAt       time.Time       `json:"created_at" firestore:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at" firestore:"updated_at"`
 }
 
 // AccessStatus is where a player stands with an arcade. Empty means they never asked to join.
@@ -471,8 +474,7 @@ const (
 	VideoPrivate  VideoPrivacy = "private"
 )
 
-// DefaultVideoDescription describes videos whose player did not write anything else. DEFAULT_VIDEO_DESCRIPTION
-// in web/src/lib/youtube.ts is the same. A test compares them.
+// DefaultVideoDescription describes videos whose player did not write anything else.
 const DefaultVideoDescription = "Exported from Stream Cab DVR."
 
 // ParseVideoPrivacy parses a VideoPrivacy string.
@@ -483,6 +485,20 @@ func ParseVideoPrivacy(raw string) (VideoPrivacy, bool) {
 	default:
 		return "", false
 	}
+}
+
+// YouTubeDefaults is what the upload dialog starts with for a player.
+type YouTubeDefaults struct {
+	Description string       `json:"description" firestore:"description"`
+	Privacy     VideoPrivacy `json:"privacy" firestore:"privacy"`
+}
+
+// OrStandard returns the standard settings for players who never saved their own.
+func (d YouTubeDefaults) OrStandard() YouTubeDefaults {
+	if d.Privacy == "" {
+		return YouTubeDefaults{Description: DefaultVideoDescription, Privacy: VideoUnlisted}
+	}
+	return d
 }
 
 // Job represents a YouTube upload job queued on the server and executed directly by the cab daemon.
@@ -626,6 +642,8 @@ type Store interface {
 	EnsureArcadeProfileGameTagLinkedAt(ctx context.Context, arcadeSlug, userSub, gameType string, at time.Time) (time.Time, error)
 	UpdateArcadeProfileYouTubeTokens(ctx context.Context, arcadeSlug, userSub, accessToken, refreshToken string, expiry time.Time) error
 	ClearArcadeProfileYouTubeTokens(ctx context.Context, arcadeSlug, userSub string) error
+	// UpdateArcadeProfileYouTubeDefaults works like UpdateArcadeProfileAccess.
+	UpdateArcadeProfileYouTubeDefaults(ctx context.Context, arcadeSlug, userSub string, update func(*YouTubeDefaults) error) (YouTubeDefaults, error)
 
 	// Users & sessions
 	UpsertUser(ctx context.Context, u User) error

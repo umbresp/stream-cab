@@ -500,6 +500,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/arcades/{slug}/me", s.handleArcadeMe)
 	s.mux.HandleFunc("PUT /api/arcades/{slug}/profile", s.handleUpdateArcadeProfile)
 	s.mux.HandleFunc("DELETE /api/arcades/{slug}/youtube", s.handleDisconnectArcadeYouTube)
+	s.mux.HandleFunc("PUT /api/arcades/{slug}/youtube-defaults", s.handleUpdateYouTubeDefaults)
 	s.mux.HandleFunc("POST /api/arcades/{slug}/join", s.handleArcadeJoin)
 	s.mux.HandleFunc("GET /api/arcades/{slug}/cabs/{cabId}/dvr/timeline", s.handleDVRTimeline)
 	s.mux.HandleFunc("GET /api/arcades/{slug}/cabs/{cabId}/dvr/waveforms", s.handleDVRWaveforms)
@@ -1594,6 +1595,7 @@ func (s *Server) handleArcadeMe(w http.ResponseWriter, r *http.Request) {
 			"access":            toAccessView(access),
 			"youtube_connected": ytConnected,
 			"needs_reconnect":   needsReconnect,
+			"youtube_defaults":  profile.YouTubeDefaults.OrStandard(),
 			"game_tags":         profile.GameTags,
 		},
 		"cabs":  cabViews,
@@ -1752,6 +1754,66 @@ func (s *Server) handleDisconnectArcadeYouTube(w http.ResponseWriter, r *http.Re
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// videoSettingsRequest holds the parts of a request that set who can watch a video and how it is
+// described. A page can leave out either.
+type videoSettingsRequest struct {
+	Description *string `json:"description"`
+	Privacy     *string `json:"privacy"`
+}
+
+// apply changes d as requested. Its error is meant for the player.
+func (r videoSettingsRequest) apply(d *cloudstore.YouTubeDefaults) error {
+	if r.Description != nil {
+		description, err := validateVideoDescription(*r.Description)
+		if err != nil {
+			return err
+		}
+		d.Description = description
+	}
+	if r.Privacy != nil {
+		privacy, ok := cloudstore.ParseVideoPrivacy(*r.Privacy)
+		if !ok {
+			return errors.New("Visibility must be public, unlisted or private.")
+		}
+		d.Privacy = privacy
+	}
+	return nil
+}
+
+func (s *Server) handleUpdateYouTubeDefaults(w http.ResponseWriter, r *http.Request) {
+	arcade, ok := s.loadArcade(w, r)
+	if !ok {
+		return
+	}
+	u, authed := s.currentUser(r)
+	if !authed {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "Please sign in with Google first."})
+		return
+	}
+	var req videoSettingsRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Invalid JSON body."})
+		return
+	}
+	var invalid error
+	saved, err := s.store.UpdateArcadeProfileYouTubeDefaults(r.Context(), arcade.Slug, u.GoogleSub, func(d *cloudstore.YouTubeDefaults) error {
+		*d = d.OrStandard()
+		invalid = req.apply(d)
+		return invalid
+	})
+	switch {
+	case invalid != nil:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.Error()})
+	case errors.Is(err, cloudstore.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Connect YouTube for this arcade first."})
+	case err != nil:
+		s.cfg.Logger.Error("UpdateArcadeProfileYouTubeDefaults failed", "arcade", arcade.Slug, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Failed to save your upload defaults."})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"youtube_defaults": saved})
+	}
 }
 
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
@@ -3013,11 +3075,9 @@ func (s *Server) handleUploadClip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Pages from before players could choose these leave out description and privacy.
 	var req struct {
-		Title       string  `json:"title"`
-		Description *string `json:"description"`
-		Privacy     *string `json:"privacy"`
+		Title string `json:"title"`
+		videoSettingsRequest
 	}
 	if r.Body != nil {
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
@@ -3034,19 +3094,11 @@ func (s *Server) handleUploadClip(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	description, privacy := cloudstore.DefaultVideoDescription, cloudstore.VideoUnlisted
-	if req.Description != nil {
-		if description, err = validateVideoDescription(*req.Description); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-			return
-		}
-	}
-	if req.Privacy != nil {
-		var ok bool
-		if privacy, ok = cloudstore.ParseVideoPrivacy(*req.Privacy); !ok {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Visibility must be public, unlisted or private."})
-			return
-		}
+	// Pages from before players could choose these leave them out.
+	video := cloudstore.YouTubeDefaults{}.OrStandard()
+	if err := req.apply(&video); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
 	}
 
 	if !s.oauthConfigured() {
@@ -3082,8 +3134,8 @@ func (s *Server) handleUploadClip(w http.ResponseWriter, r *http.Request) {
 		ClipID:       clip.ID,
 		UserSub:      u.GoogleSub,
 		Title:        title,
-		Description:  description,
-		Privacy:      privacy,
+		Description:  video.Description,
+		Privacy:      video.Privacy,
 		Status:       cloudstore.JobStatusQueued,
 		StatusDetail: "Waiting for cab daemon to upload to YouTube…",
 		BytesTotal:   clip.SizeBytes,

@@ -2422,6 +2422,43 @@ func TestUploadVideoSettings(t *testing.T) {
 		}
 	})
 
+	t.Run("saved defaults", func(t *testing.T) {
+		defaults := func() cloudstore.YouTubeDefaults {
+			t.Helper()
+			var me struct {
+				User struct {
+					YouTubeDefaults cloudstore.YouTubeDefaults `json:"youtube_defaults"`
+				} `json:"user"`
+			}
+			req := httptest.NewRequest(http.MethodGet, "/api/arcades/arc/me", nil)
+			req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+			rec := httptest.NewRecorder()
+			srv.ServeHTTP(rec, req)
+			if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
+				t.Fatal(err)
+			}
+			return me.User.YouTubeDefaults
+		}
+		for _, tc := range []struct {
+			body string
+			code int
+			want cloudstore.YouTubeDefaults
+		}{
+			{`{}`, http.StatusOK, cloudstore.YouTubeDefaults{Description: cloudstore.DefaultVideoDescription, Privacy: "unlisted"}},
+			{`{"privacy":"private"}`, http.StatusOK, cloudstore.YouTubeDefaults{Description: cloudstore.DefaultVideoDescription, Privacy: "private"}},
+			{`{"description":""}`, http.StatusOK, cloudstore.YouTubeDefaults{Privacy: "private"}},
+			{`{"description":"New","privacy":"secret"}`, http.StatusBadRequest, cloudstore.YouTubeDefaults{Privacy: "private"}},
+		} {
+			req := httptest.NewRequest(http.MethodPut, "/api/arcades/arc/youtube-defaults", strings.NewReader(tc.body))
+			req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+			rec := httptest.NewRecorder()
+			srv.ServeHTTP(rec, req)
+			if got := defaults(); rec.Code != tc.code || got != tc.want {
+				t.Fatalf("%s = %d and %+v, want %d and %+v", tc.body, rec.Code, got, tc.code, tc.want)
+			}
+		}
+	})
+
 	t.Run("the cab gets what the player chose, including no description", func(t *testing.T) {
 		job := upload(`{"description":"","privacy":"private"}`)
 		var got claimReply

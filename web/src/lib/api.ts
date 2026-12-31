@@ -34,6 +34,7 @@ import type {
   UpdatePlayerRequest,
   UpdatePlayerResponse,
   WaveformItem,
+  YouTubeDefaults,
 } from "../types";
 
 export class APIError extends Error {
@@ -192,6 +193,14 @@ export function createArcadeAPI(slug: string) {
 
     updateProfile(payload: { display_name: string }): Promise<{ display_name: string }> {
       return fetchJSON<{ display_name: string }>(`${base}/profile`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    },
+
+    updateYouTubeDefaults(payload: YouTubeDefaults): Promise<{ youtube_defaults: YouTubeDefaults }> {
+      return fetchJSON<{ youtube_defaults: YouTubeDefaults }>(`${base}/youtube-defaults`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

@@ -67,6 +67,7 @@ type fsArcadeProfileDoc struct {
 	YouTubeRefreshTokenEnc string               `firestore:"youtube_refresh_token_enc"`
 	YouTubeAccessTokenEnc  string               `firestore:"youtube_access_token_enc"`
 	YouTubeTokenExpiry     time.Time            `firestore:"youtube_token_expiry"`
+	YouTubeDefaults        YouTubeDefaults      `firestore:"youtube_defaults"`
 	CreatedAt              time.Time            `firestore:"created_at"`
 	UpdatedAt              time.Time            `firestore:"updated_at"`
 }
@@ -1091,6 +1092,7 @@ func (s *FirestoreStore) GetArcadeProfile(ctx context.Context, arcadeSlug, userS
 		Access:              normalizePlayerAccess(doc.Access),
 		YouTubeRefreshToken: refresh,
 		YouTubeAccessToken:  access,
+		YouTubeDefaults:     doc.YouTubeDefaults,
 	}
 	if !doc.AutoSaveEnabledAt.IsZero() {
 		p.AutoSaveEnabledAt = doc.AutoSaveEnabledAt.UTC()
@@ -1321,6 +1323,41 @@ func (s *FirestoreStore) UpdateArcadeProfileAccess(ctx context.Context, arcadeSl
 		return PlayerAccess{}, err
 	}
 	return access, nil
+}
+
+func (s *FirestoreStore) UpdateArcadeProfileYouTubeDefaults(ctx context.Context, arcadeSlug, userSub string, update func(*YouTubeDefaults) error) (YouTubeDefaults, error) {
+	arcadeSlug = strings.ToLower(strings.TrimSpace(arcadeSlug))
+	userSub = strings.TrimSpace(userSub)
+	if arcadeSlug == "" || userSub == "" {
+		return YouTubeDefaults{}, ErrNotFound
+	}
+	ref := s.client.Collection("arcades").Doc(arcadeSlug).Collection("profiles").Doc(userSub)
+	var d YouTubeDefaults
+	err := s.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		snap, err := tx.Get(ref)
+		if isNotFoundErr(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var doc fsArcadeProfileDoc
+		if err := snap.DataTo(&doc); err != nil {
+			return err
+		}
+		d = doc.YouTubeDefaults
+		if err := update(&d); err != nil {
+			return err
+		}
+		return tx.Update(ref, []firestore.Update{
+			{Path: "youtube_defaults", Value: d},
+			{Path: "updated_at", Value: time.Now().UTC()},
+		})
+	})
+	if err != nil {
+		return YouTubeDefaults{}, err
+	}
+	return d, nil
 }
 
 func (s *FirestoreStore) ListArcadeProfiles(ctx context.Context, arcadeSlug string) ([]ArcadeProfile, error) {
