@@ -1,27 +1,26 @@
 import { type FormEvent, useId, useState } from "react";
 import { VIDEO_TITLE_MAX, type VideoSettings, videoTitleLength } from "../lib/youtube";
-import type { ClipItem, YouTubeDefaults } from "../types";
+import type { VideoOptions } from "../types";
 import { Field, inputClass, Notice, plainButton, primaryButton } from "./admin/ui";
 import { Modal } from "./Modal";
 import { VideoFields } from "./VideoFields";
 
-/** Lets a player check a clip's title, description and visibility before it goes to YouTube. Mount it to open it. */
+/** Lets a player check a video's title, description and visibility before it goes to YouTube. Mount it to open it. */
 export function UploadDialog({
-  clip,
-  defaults,
+  initial,
   onUpload,
   onClose,
 }: {
-  clip: ClipItem;
-  defaults: YouTubeDefaults;
+  /** The title, description and visibility to start with. */
+  initial: VideoSettings;
   /** Starts the upload. The dialog stays open and shows the error if it rejects. */
   onUpload: (settings: VideoSettings) => Promise<void>;
   onClose: () => void;
 }) {
   const titleId = useId();
   const titleCountId = useId();
-  const [title, setTitle] = useState(clip.title);
-  const [video, setVideo] = useState(defaults);
+  const [title, setTitle] = useState(initial.title);
+  const [video, setVideo] = useState<VideoOptions>({ description: initial.description, privacy: initial.privacy });
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
 

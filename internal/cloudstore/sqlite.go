@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS arcade_profiles (
 	youtube_refresh_token_enc TEXT NOT NULL DEFAULT '',
 	youtube_access_token_enc TEXT NOT NULL DEFAULT '',
 	youtube_token_expiry INTEGER NOT NULL DEFAULT 0,
+	youtube_default_title_template TEXT NOT NULL DEFAULT '',
 	youtube_default_description TEXT NOT NULL DEFAULT '',
 	youtube_default_privacy TEXT NOT NULL DEFAULT '',
 	created_at INTEGER NOT NULL,
@@ -185,6 +186,7 @@ CREATE TABLE IF NOT EXISTS clips (
 	error_message TEXT NOT NULL DEFAULT '',
 	auto_saved INTEGER NOT NULL DEFAULT 0,
 	result TEXT NOT NULL DEFAULT '',
+	song_json TEXT NOT NULL DEFAULT '',
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
 	expires_at INTEGER NOT NULL DEFAULT 0
@@ -248,6 +250,7 @@ CREATE INDEX IF NOT EXISTS idx_commands_cab_status ON commands(cab_id, status, c
 		`ALTER TABLE arcade_profiles ADD COLUMN youtube_refresh_token_enc TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN youtube_access_token_enc TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN youtube_token_expiry INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE arcade_profiles ADD COLUMN youtube_default_title_template TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN youtube_default_description TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN youtube_default_privacy TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE arcade_profiles ADD COLUMN game_tags_json TEXT NOT NULL DEFAULT ''`,
@@ -280,6 +283,7 @@ CREATE INDEX IF NOT EXISTS idx_commands_cab_status ON commands(cab_id, status, c
 		`ALTER TABLE cab_timelines ADD COLUMN songs_json TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE clips ADD COLUMN auto_saved INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE clips ADD COLUMN result TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE clips ADD COLUMN song_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE commands ADD COLUMN result_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE jobs ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE jobs ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0`,
@@ -1151,9 +1155,9 @@ func (s *SQLiteStore) GetArcadeProfile(ctx context.Context, arcadeSlug, userSub 
 		created, updated      int64
 	)
 	err := s.db.QueryRowContext(ctx, `
-SELECT arcade_slug, user_sub, display_name, game_tags_json, game_tag_linked_at_json, auto_save_sessions, auto_save_enabled_at, access_status, access_auto_save, access_live_view, access_live_view_level, access_requested_at, youtube_refresh_token_enc, youtube_access_token_enc, youtube_token_expiry, youtube_default_description, youtube_default_privacy, created_at, updated_at
+SELECT arcade_slug, user_sub, display_name, game_tags_json, game_tag_linked_at_json, auto_save_sessions, auto_save_enabled_at, access_status, access_auto_save, access_live_view, access_live_view_level, access_requested_at, youtube_refresh_token_enc, youtube_access_token_enc, youtube_token_expiry, youtube_default_title_template, youtube_default_description, youtube_default_privacy, created_at, updated_at
 FROM arcade_profiles WHERE arcade_slug = ? AND user_sub = ?`, arcadeSlug, userSub).
-		Scan(&p.ArcadeSlug, &p.UserSub, &p.DisplayName, &gameTagsJSON, &gameTagLinkedAtJSON, &autoSaveInt, &autoSaveEnabledAt, &p.Access.Status, &p.Access.AutoSave, &p.Access.LiveView, &p.Access.LiveViewLevel, &accessRequestedAt, &refreshEnc, &accessEnc, &ytExpiry, &p.YouTubeDefaults.Description, &p.YouTubeDefaults.Privacy, &created, &updated)
+		Scan(&p.ArcadeSlug, &p.UserSub, &p.DisplayName, &gameTagsJSON, &gameTagLinkedAtJSON, &autoSaveInt, &autoSaveEnabledAt, &p.Access.Status, &p.Access.AutoSave, &p.Access.LiveView, &p.Access.LiveViewLevel, &accessRequestedAt, &refreshEnc, &accessEnc, &ytExpiry, &p.YouTubeDefaults.TitleTemplate, &p.YouTubeDefaults.Description, &p.YouTubeDefaults.Privacy, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ArcadeProfile{}, ErrNotFound
 	}
@@ -1396,8 +1400,8 @@ func (s *SQLiteStore) UpdateArcadeProfileYouTubeDefaults(ctx context.Context, ar
 
 	var d YouTubeDefaults
 	err = tx.QueryRowContext(ctx, `
-SELECT youtube_default_description, youtube_default_privacy
-FROM arcade_profiles WHERE arcade_slug = ? AND user_sub = ?`, arcadeSlug, userSub).Scan(&d.Description, &d.Privacy)
+SELECT youtube_default_title_template, youtube_default_description, youtube_default_privacy
+FROM arcade_profiles WHERE arcade_slug = ? AND user_sub = ?`, arcadeSlug, userSub).Scan(&d.TitleTemplate, &d.Description, &d.Privacy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return YouTubeDefaults{}, ErrNotFound
 	}
@@ -1408,9 +1412,9 @@ FROM arcade_profiles WHERE arcade_slug = ? AND user_sub = ?`, arcadeSlug, userSu
 		return YouTubeDefaults{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `
-UPDATE arcade_profiles SET youtube_default_description = ?, youtube_default_privacy = ?, updated_at = ?
+UPDATE arcade_profiles SET youtube_default_title_template = ?, youtube_default_description = ?, youtube_default_privacy = ?, updated_at = ?
 WHERE arcade_slug = ? AND user_sub = ?`,
-		d.Description, string(d.Privacy), unixNanoOrZero(time.Now()), arcadeSlug, userSub); err != nil {
+		d.TitleTemplate, d.Description, string(d.Privacy), unixNanoOrZero(time.Now()), arcadeSlug, userSub); err != nil {
 		return YouTubeDefaults{}, err
 	}
 	return d, tx.Commit()
@@ -1841,7 +1845,7 @@ FROM cab_timelines WHERE cab_id = ?`, cabID).Scan(&tl.CabID, &tl.ArcadeSlug, &ch
 
 const clipSelectCols = `id, arcade_slug, cab_id, cab_name, user_sub, title,
 	start_time, end_time, duration_sec, size_bytes, bytes_uploaded,
-	status, status_detail, error_message, auto_saved, result, created_at, updated_at, expires_at`
+	status, status_detail, error_message, auto_saved, result, song_json, created_at, updated_at, expires_at`
 
 func (s *SQLiteStore) CreateClip(ctx context.Context, c Clip) error {
 	return insertClip(ctx, s.db, c)
@@ -1862,10 +1866,10 @@ func insertClip(ctx context.Context, db interface {
 	}
 	_, err := db.ExecContext(ctx, `
 INSERT INTO clips (`+clipSelectCols+`)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.ID, c.ArcadeSlug, c.CabID, c.CabName, c.UserSub, c.Title,
 		unixNanoOrZero(c.StartTime), unixNanoOrZero(c.EndTime), c.DurationSec, c.SizeBytes, c.BytesUploaded,
-		string(statusVal), c.StatusDetail, c.ErrorMessage, boolToInt(c.AutoSaved), c.Result,
+		string(statusVal), c.StatusDetail, c.ErrorMessage, boolToInt(c.AutoSaved), c.Result, marshalClipSong(c.Song),
 		unixNanoOrZero(created), unixNanoOrZero(now), unixNanoOrZero(c.ExpiresAt))
 	return err
 }
@@ -1875,11 +1879,11 @@ func (s *SQLiteStore) UpdateClip(ctx context.Context, c Clip) error {
 UPDATE clips SET
 	arcade_slug=?, cab_name=?, title=?, start_time=?, end_time=?, duration_sec=?,
 	size_bytes=?, bytes_uploaded=?, status=?, status_detail=?,
-	error_message=?, auto_saved=?, result=?, updated_at=?, expires_at=?
+	error_message=?, auto_saved=?, result=?, song_json=?, updated_at=?, expires_at=?
 WHERE id=?`,
 		c.ArcadeSlug, c.CabName, c.Title, unixNanoOrZero(c.StartTime), unixNanoOrZero(c.EndTime), c.DurationSec,
 		c.SizeBytes, c.BytesUploaded, string(c.Status), c.StatusDetail,
-		c.ErrorMessage, boolToInt(c.AutoSaved), c.Result, unixNanoOrZero(time.Now().UTC()), unixNanoOrZero(c.ExpiresAt), c.ID)
+		c.ErrorMessage, boolToInt(c.AutoSaved), c.Result, marshalClipSong(c.Song), unixNanoOrZero(time.Now().UTC()), unixNanoOrZero(c.ExpiresAt), c.ID)
 	if err != nil {
 		return err
 	}
@@ -2292,6 +2296,17 @@ func scanSQLiteArcade(sc rowScanner) (Arcade, error) {
 	return a, nil
 }
 
+func marshalClipSong(song *ClipSong) string {
+	if song == nil {
+		return ""
+	}
+	b, err := json.Marshal(song)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
 func marshalCabReport(r *CabReport) string {
 	if r == nil {
 		return ""
@@ -2350,12 +2365,13 @@ func scanSQLiteClip(sc rowScanner) (Clip, error) {
 		c                                     Clip
 		status                                string
 		autoSaved                             int
+		songJSON                              string
 		start, end, created, updated, expires int64
 	)
 	err := sc.Scan(
 		&c.ID, &c.ArcadeSlug, &c.CabID, &c.CabName, &c.UserSub, &c.Title,
 		&start, &end, &c.DurationSec, &c.SizeBytes, &c.BytesUploaded,
-		&status, &c.StatusDetail, &c.ErrorMessage, &autoSaved, &c.Result, &created, &updated, &expires,
+		&status, &c.StatusDetail, &c.ErrorMessage, &autoSaved, &c.Result, &songJSON, &created, &updated, &expires,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Clip{}, ErrNotFound
@@ -2370,6 +2386,11 @@ func scanSQLiteClip(sc rowScanner) (Clip, error) {
 	c.CreatedAt = fromUnixNano(created)
 	c.UpdatedAt = fromUnixNano(updated)
 	c.ExpiresAt = fromUnixNano(expires)
+	if songJSON != "" {
+		if err := json.Unmarshal([]byte(songJSON), &c.Song); err != nil {
+			return Clip{}, fmt.Errorf("decode clip song: %w", err)
+		}
+	}
 	return c, nil
 }
 

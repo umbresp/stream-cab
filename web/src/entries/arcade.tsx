@@ -574,6 +574,7 @@ function ArcadeApp({ onResetDemo }: { onResetDemo?: () => void }) {
         {editingUploadDefaults ? (
           <UploadDefaultsDialog
             defaults={user.youtube_defaults}
+            arcade={{ name: arcadeName, timezone: arcadeTimezone }}
             onSave={handleSaveUploadDefaults}
             onClose={() => setEditingUploadDefaults(false)}
           />

@@ -51,6 +51,7 @@ const (
 	splitCooldown          = 15 * time.Second
 	staleUploadRetryAfter  = 15 * time.Minute
 	maxClipTitleRunes      = 100
+	maxTitleTemplateRunes  = 200
 	maxVideoDescBytes      = 5000 // YouTube counts bytes here.
 	inviteTTL              = 14 * 24 * time.Hour
 	maxTimelineHLSSegments = 24000 // 24 hours of 4-second segments, and some to spare
@@ -1756,8 +1757,8 @@ func (s *Server) handleDisconnectArcadeYouTube(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-// videoSettingsRequest holds the parts of a request that set who can watch a video and how it is
-// described. A page can leave out either.
+// videoSettingsRequest holds the parts of a request that uploads and upload defaults share. A page
+// can leave out any of them.
 type videoSettingsRequest struct {
 	Description *string `json:"description"`
 	Privacy     *string `json:"privacy"`
@@ -1792,7 +1793,10 @@ func (s *Server) handleUpdateYouTubeDefaults(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "Please sign in with Google first."})
 		return
 	}
-	var req videoSettingsRequest
+	var req struct {
+		TitleTemplate *string `json:"title_template"`
+		videoSettingsRequest
+	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Invalid JSON body."})
 		return
@@ -1800,7 +1804,15 @@ func (s *Server) handleUpdateYouTubeDefaults(w http.ResponseWriter, r *http.Requ
 	var invalid error
 	saved, err := s.store.UpdateArcadeProfileYouTubeDefaults(r.Context(), arcade.Slug, u.GoogleSub, func(d *cloudstore.YouTubeDefaults) error {
 		*d = d.OrStandard()
-		invalid = req.apply(d)
+		if invalid = req.apply(d); invalid != nil || req.TitleTemplate == nil {
+			return invalid
+		}
+		d.TitleTemplate = strings.TrimSpace(*req.TitleTemplate)
+		if strings.ContainsAny(d.TitleTemplate, "<>") {
+			invalid = errors.New("Title format cannot contain '<' or '>' characters.")
+		} else if utf8.RuneCountInString(d.TitleTemplate) > maxTitleTemplateRunes {
+			invalid = errors.New("Title format must be 200 characters or fewer.")
+		}
 		return invalid
 	})
 	switch {
@@ -2787,6 +2799,11 @@ func validateClipTitle(raw string) (string, error) {
 	return title, nil
 }
 
+func isSaneClipSong(song *cloudstore.ClipSong) bool {
+	return song != nil && song.Score >= 0 && song.Score <= 1_000_000 &&
+		utf8.RuneCountInString(song.Title) <= 120 && len(song.Player) <= 64 && len(song.Chart) <= 16 && len(song.Plate) <= 32
+}
+
 func validateVideoDescription(raw string) (string, error) {
 	desc := strings.TrimSpace(raw)
 	if strings.ContainsAny(desc, "<>") {
@@ -2814,6 +2831,8 @@ func (s *Server) handleCreateClip(w http.ResponseWriter, r *http.Request) {
 		Title     string `json:"title"`
 		// Result is how the song that the player picked on the timeline ended.
 		Result string `json:"result"`
+		// Song is that song.
+		Song *cloudstore.ClipSong `json:"song"`
 		// ReplaceClipID is the auto-saved clip that the player agreed to lose.
 		ReplaceClipID string `json:"replace_clip_id"`
 	}
@@ -2906,6 +2925,10 @@ func (s *Server) handleCreateClip(w http.ResponseWriter, r *http.Request) {
 	switch req.Result {
 	case cloudstore.PlayerPassed, cloudstore.PlayerFailed, cloudstore.PlayerUnknown:
 		clip.Result = req.Result
+	}
+	// It only fills in the player's own upload titles, so the page may say what it showed.
+	if isSaneClipSong(req.Song) {
+		clip.Song = req.Song
 	}
 	if err := s.store.CreateClip(r.Context(), clip); err != nil {
 		s.cfg.Logger.Error("CreateClip failed", "arcade", authRes.arcade.Slug, "cab_id", authRes.cab.ID, "clip_id", clip.ID, "err", err)

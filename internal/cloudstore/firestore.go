@@ -96,6 +96,7 @@ type fsClipDoc struct {
 	ErrorMessage  string    `firestore:"error_message"`
 	AutoSaved     bool      `firestore:"auto_saved,omitempty"`
 	Result        string    `firestore:"result,omitempty"`
+	Song          *ClipSong `firestore:"song,omitempty"`
 	CreatedAt     time.Time `firestore:"created_at"`
 	UpdatedAt     time.Time `firestore:"updated_at"`
 	ExpiresAt     time.Time `firestore:"expires_at"`
@@ -2175,6 +2176,7 @@ func toFSClip(c Clip) fsClipDoc {
 		ErrorMessage:  c.ErrorMessage,
 		AutoSaved:     c.AutoSaved,
 		Result:        c.Result,
+		Song:          c.Song,
 		CreatedAt:     c.CreatedAt.UTC(),
 		UpdatedAt:     c.UpdatedAt.UTC(),
 		ExpiresAt:     exp,
@@ -2203,6 +2205,7 @@ func fromFSClip(d fsClipDoc) Clip {
 		ErrorMessage:  d.ErrorMessage,
 		AutoSaved:     d.AutoSaved,
 		Result:        d.Result,
+		Song:          d.Song,
 		CreatedAt:     d.CreatedAt.UTC(),
 		UpdatedAt:     d.UpdatedAt.UTC(),
 		ExpiresAt:     exp,

@@ -15,6 +15,7 @@ import {
 } from "../lib/filters";
 import { arcadeLoginURL, scrollBehavior, upsertByID } from "../lib/hub";
 import { clipRetentionText, clipsFullMessage } from "../lib/storage";
+import { videoTitle } from "../lib/titleTemplate";
 import type { VideoSettings } from "../lib/youtube";
 import type { CabView, ClipItem, JobItem, PlayerAccess, YouTubeDefaults } from "../types";
 import { AccessGate } from "./AccessGate";
@@ -563,8 +564,11 @@ export function PlayerView({
       {confirmDialog}
       {uploadClip ? (
         <UploadDialog
-          clip={uploadClip}
-          defaults={youtubeDefaults}
+          initial={{
+            title: videoTitle(youtubeDefaults.title_template, uploadClip, { name: arcadeName, timezone }),
+            description: youtubeDefaults.description,
+            privacy: youtubeDefaults.privacy,
+          }}
           onUpload={(settings) => handleUploadClip(uploadClip, settings)}
           onClose={() => setUploadClip(null)}
         />

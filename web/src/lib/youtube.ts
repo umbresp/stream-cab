@@ -1,4 +1,4 @@
-import type { JobItem, VideoPrivacy, YouTubeDefaults } from "../types";
+import type { JobItem, VideoOptions, VideoPrivacy } from "../types";
 
 /** The same as maxClipTitleRunes in internal/cloudserver/server.go. A test compares them. */
 export const VIDEO_TITLE_MAX = 100;
@@ -8,7 +8,7 @@ export function videoTitleLength(title: string): number {
   return [...title.trim()].length;
 }
 
-export interface VideoSettings extends YouTubeDefaults {
+export interface VideoSettings extends VideoOptions {
   title: string;
 }
 

@@ -366,7 +366,8 @@
         "youtube_connected": "boolean",
         "youtube_defaults": {
           "description": "string",
-          "privacy": "string"
+          "privacy": "string",
+          "title_template": "string"
         }
       }
     },
@@ -457,7 +458,8 @@
         "youtube_connected": "boolean",
         "youtube_defaults": {
           "description": "string",
-          "privacy": "string"
+          "privacy": "string",
+          "title_template": "string"
         }
       }
     },
@@ -881,7 +883,8 @@
     "body": {
       "youtube_defaults": {
         "description": "string",
-        "privacy": "string"
+        "privacy": "string",
+        "title_template": "string"
       }
     },
     "status": 200

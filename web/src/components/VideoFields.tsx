@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { PRIVACY_OPTIONS } from "../lib/youtube";
-import type { VideoPrivacy, YouTubeDefaults } from "../types";
+import type { VideoOptions, VideoPrivacy } from "../types";
 import { Field, inputClass } from "./admin/ui";
 
 /** The description and visibility of a video, for one upload or as the player's defaults. */
@@ -8,8 +8,8 @@ export function VideoFields({
   value,
   onChange,
 }: {
-  value: YouTubeDefaults;
-  onChange: (change: Partial<YouTubeDefaults>) => void;
+  value: VideoOptions;
+  onChange: (change: Partial<VideoOptions>) => void;
 }) {
   const privacyHintId = useId();
   return (

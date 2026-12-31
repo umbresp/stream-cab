@@ -2446,8 +2446,9 @@ func TestUploadVideoSettings(t *testing.T) {
 		}{
 			{`{}`, http.StatusOK, cloudstore.YouTubeDefaults{Description: cloudstore.DefaultVideoDescription, Privacy: "unlisted"}},
 			{`{"privacy":"private"}`, http.StatusOK, cloudstore.YouTubeDefaults{Description: cloudstore.DefaultVideoDescription, Privacy: "private"}},
-			{`{"description":""}`, http.StatusOK, cloudstore.YouTubeDefaults{Privacy: "private"}},
-			{`{"description":"New","privacy":"secret"}`, http.StatusBadRequest, cloudstore.YouTubeDefaults{Privacy: "private"}},
+			{`{"description":"","title_template":" {song} "}`, http.StatusOK, cloudstore.YouTubeDefaults{TitleTemplate: "{song}", Privacy: "private"}},
+			{`{"description":"New","privacy":"secret"}`, http.StatusBadRequest, cloudstore.YouTubeDefaults{TitleTemplate: "{song}", Privacy: "private"}},
+			{`{"title_template":"<{song}>"}`, http.StatusBadRequest, cloudstore.YouTubeDefaults{TitleTemplate: "{song}", Privacy: "private"}},
 		} {
 			req := httptest.NewRequest(http.MethodPut, "/api/arcades/arc/youtube-defaults", strings.NewReader(tc.body))
 			req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})

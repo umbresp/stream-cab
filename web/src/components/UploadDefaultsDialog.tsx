@@ -1,16 +1,20 @@
 import { type FormEvent, useId, useState } from "react";
+import { unknownPlaceholders } from "../lib/titleTemplate";
 import type { YouTubeDefaults } from "../types";
 import { Notice, plainButton, primaryButton } from "./admin/ui";
 import { Modal } from "./Modal";
+import { TitleTemplateField } from "./TitleTemplateField";
 import { VideoFields } from "./VideoFields";
 
 /** Lets a player choose what the upload dialog starts with. Mount it to open it. */
 export function UploadDefaultsDialog({
   defaults,
+  arcade,
   onSave,
   onClose,
 }: {
   defaults: YouTubeDefaults;
+  arcade: { name: string; timezone: string };
   /** The dialog stays open and shows the error if it rejects. */
   onSave: (defaults: YouTubeDefaults) => Promise<void>;
   onClose: () => void;
@@ -46,6 +50,12 @@ export function UploadDefaultsDialog({
           </p>
         </div>
 
+        <TitleTemplateField
+          value={draft.title_template}
+          onChange={(title_template) => setDraft((prev) => ({ ...prev, title_template }))}
+          arcade={arcade}
+        />
+
         <VideoFields value={draft} onChange={(change) => setDraft((prev) => ({ ...prev, ...change }))} />
 
         {error ? (
@@ -58,7 +68,11 @@ export function UploadDefaultsDialog({
           <button type="button" disabled={saving} onClick={onClose} className={plainButton}>
             Cancel
           </button>
-          <button type="submit" disabled={saving} className={primaryButton}>
+          <button
+            type="submit"
+            disabled={saving || unknownPlaceholders(draft.title_template).length > 0}
+            className={primaryButton}
+          >
             {saving ? "Saving…" : "Save"}
           </button>
         </div>

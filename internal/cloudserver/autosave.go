@@ -118,6 +118,18 @@ func formatAutoSaveClipTitle(songTitle string, player cloudstore.DVRSongPlayer, 
 	return strings.Join(strings.Fields(name+songTitle+stats), " ")
 }
 
+// clipSong keeps what a player's upload titles can be made of.
+func clipSong(songTitle string, player cloudstore.DVRSongPlayer) *cloudstore.ClipSong {
+	name, _, _ := strings.Cut(player.RawTag, "#")
+	return &cloudstore.ClipSong{
+		Title:  strings.TrimSpace(songTitle),
+		Player: strings.TrimSpace(name),
+		Chart:  player.Chart,
+		Score:  player.Score,
+		Plate:  player.Plate,
+	}
+}
+
 type autoSaveSongCandidate struct {
 	song      cloudstore.DVRSongAnnotation
 	players   []cloudstore.DVRSongPlayer
@@ -564,6 +576,7 @@ func (s *Server) processAutoSaveSongsAt(ctx context.Context, cab cloudstore.Cab,
 					StatusDetail: "Auto-save queued — waiting for cab daemon…",
 					AutoSaved:    true,
 					Result:       item.cand.song.ResultFor(item.matched),
+					Song:         clipSong(item.cand.song.Title, item.matched),
 					CreatedAt:    now,
 					UpdatedAt:    now,
 					ExpiresAt:    now.Add(cab.ClipRetention()),

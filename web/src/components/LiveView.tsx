@@ -5,6 +5,7 @@ import type {
   CabView,
   ClipItem,
   ClipResult,
+  ClipSong,
   DVRAnnotationItem,
   DVRChunkItem,
   DVRSongItem,
@@ -267,6 +268,7 @@ function CabLivePanel({
     endTime: string;
     title: string;
     result?: ClipResult;
+    song?: ClipSong;
   }): Promise<boolean> => {
     if (extracting) return false;
     onAlert("");
@@ -280,6 +282,7 @@ function CabLivePanel({
             end_time: payload.endTime,
             title: payload.title,
             ...(payload.result ? { result: payload.result } : {}),
+            ...(payload.song ? { song: payload.song } : {}),
             ...(replaceID ? { replace_clip_id: replaceID } : {}),
           });
           if (!mountedRef.current) return false;

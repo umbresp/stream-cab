@@ -818,7 +818,7 @@ export class DemoBackend {
         access,
         youtube_connected: true,
         needs_reconnect: false,
-        youtube_defaults: { description: "", privacy: "unlisted" },
+        youtube_defaults: { title_template: "", description: "", privacy: "unlisted" },
         game_tags: { ...profile?.tags },
       },
       cabs: approved
