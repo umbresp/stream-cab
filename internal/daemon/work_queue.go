@@ -708,6 +708,8 @@ type claimResponse struct {
 	JobID       string `json:"job_id"`
 	ClipID      string `json:"clip_id"`
 	Title       string `json:"title"`
+	Description string `json:"description"`
+	Privacy     string `json:"privacy"`
 	AccessToken string `json:"access_token"`
 }
 
@@ -771,15 +773,19 @@ func (d *Daemon) executeJob(ctx context.Context, job cloudstore.Job) {
 		"duration_sec":   durSec,
 	})
 
+	description, privacy := claim.Description, claim.Privacy
+	if privacy == "" { // The server is older than this cab and sends neither.
+		description, privacy = cloudstore.DefaultVideoDescription, string(cloudstore.VideoUnlisted)
+	}
 	uploadStart := time.Now()
 	lastReport := time.Now()
-	videoID, err := d.uploader.Upload(ctx, youtube.UploadRequest{
+	video, err := d.uploader.Upload(ctx, youtube.UploadRequest{
 		AccessToken: claim.AccessToken,
 		FilePath:    clipPath,
 		Title:       claim.Title,
-		Description: "Exported from Stream Cab DVR.",
+		Description: description,
 		CategoryID:  "20",
-		Privacy:     "unlisted",
+		Privacy:     privacy,
 		OnProgress: func(uploaded, total int64) {
 			if uploaded == total || time.Since(lastReport) >= progressReportInterval {
 				lastReport = time.Now()
@@ -809,13 +815,17 @@ func (d *Daemon) executeJob(ctx context.Context, job cloudstore.Job) {
 	d.events.Record(events.UploadFinished, events.F{"job_id": jobID, "clip_id": claim.ClipID,
 		"size_bytes": info.Size(), "took_ms": time.Since(uploadStart).Milliseconds()})
 
+	if video.Privacy != "" {
+		privacy = video.Privacy // YouTube can be stricter than the player asked for.
+	}
 	reportErr := d.reportJobProgressWithRetry(ctx, jobID, map[string]any{
 		"status":           cloudstore.JobStatusDone,
-		"status_detail":    "Uploaded as unlisted",
+		"status_detail":    "Uploaded as " + privacy,
 		"bytes_uploaded":   info.Size(),
 		"bytes_total":      info.Size(),
 		"duration_sec":     durSec,
-		"youtube_video_id": videoID,
+		"youtube_video_id": video.ID,
+		"youtube_privacy":  privacy, // Always set. Without it, the website takes this for an older cab.
 	})
 	if shouldRemoveInflight(reportErr) {
 		d.removeInflightJob(jobID)
@@ -823,7 +833,7 @@ func (d *Daemon) executeJob(ctx context.Context, job cloudstore.Job) {
 	d.logger.Info("Direct YouTube upload completed",
 		"job_id", jobID,
 		"clip_id", claim.ClipID,
-		"video_id", videoID,
+		"video_id", video.ID,
 		"size_bytes", info.Size(),
 		"duration_ms", time.Since(uploadStart).Milliseconds(),
 	)

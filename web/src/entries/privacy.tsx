@@ -12,7 +12,7 @@ function PrivacyPage() {
       <BrandHeader title="Privacy Policy" subtitle="Stream Cab" href="/" />
 
       <article className="space-y-6 rounded-lg border border-border bg-surface p-6 text-sm leading-relaxed text-muted sm:p-8">
-        <p className="text-xs text-subtle">Last updated: December 29, 2026</p>
+        <p className="text-xs text-subtle">Last updated: December 30, 2026</p>
 
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-ink">What Stream Cab does</h2>
@@ -20,9 +20,8 @@ function PrivacyPage() {
             Stream Cab automatically saves private MP4 clips of songs you play once an
             arcade admin links your game tag (such as AMPass), lets players an admin has given live
             view open the live DVR timeline to extract clips manually, and lets players optionally
-            upload a chosen clip directly from the arcade capture PC to their own YouTube channel as an{" "}
-            <code className="rounded bg-bg px-1.5 py-0.5 font-mono text-xs text-ink">unlisted</code>{" "}
-            video.
+            upload a chosen clip directly from the arcade capture PC to their own YouTube channel, with the
+            title, description, and visibility they choose (public, unlisted, or private).
           </p>
         </section>
 
@@ -93,11 +92,12 @@ function PrivacyPage() {
               YouTube access. Connections are stored strictly per arcade and decoupled from your
               Stream Cab sign-in, so you can connect a personal channel or a YouTube Brand Account
               independently for each arcade and disconnect at any time. When connected, this scope
-              is used solely to upload the specific clip you choose (default privacy{" "}
+              is used solely to upload the specific clip you choose, with the visibility you choose (default{" "}
               <code className="rounded bg-bg px-1 py-0.5 font-mono text-xs text-ink">unlisted</code>
               ). Stream Cab cannot read, modify, or delete your existing YouTube videos, playlists,
-              subscriptions, or comments. After an upload we store the video ID YouTube returns, so
-              we can link you to your video.
+              subscriptions, or comments. With each upload we store the title,
+              description, and visibility you chose, and the video ID and visibility YouTube
+              returns, so we can retry a failed upload and link you to your video.
             </li>
           </ul>
         </section>
@@ -167,7 +167,7 @@ function PrivacyPage() {
                 The capture PC at the arcade where you made the clip,
               </strong>{" "}
               run by that arcade. When you start an upload, it receives a short-lived YouTube access
-              token so it can send your clip to your channel.
+              token and the video&apos;s title, description, and visibility so it can send your clip to your channel.
             </li>
           </ul>
           <p>

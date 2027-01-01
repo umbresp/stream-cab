@@ -462,6 +462,29 @@ const (
 	JobStatusFailed    JobStatus = "failed"
 )
 
+// VideoPrivacy is who can watch an uploaded video, in YouTube's own words.
+type VideoPrivacy string
+
+const (
+	VideoPublic   VideoPrivacy = "public"
+	VideoUnlisted VideoPrivacy = "unlisted"
+	VideoPrivate  VideoPrivacy = "private"
+)
+
+// DefaultVideoDescription describes videos whose player did not write anything else. DEFAULT_VIDEO_DESCRIPTION
+// in web/src/lib/youtube.ts is the same. A test compares them.
+const DefaultVideoDescription = "Exported from Stream Cab DVR."
+
+// ParseVideoPrivacy parses a VideoPrivacy string.
+func ParseVideoPrivacy(raw string) (VideoPrivacy, bool) {
+	switch p := VideoPrivacy(raw); p {
+	case VideoPublic, VideoUnlisted, VideoPrivate:
+		return p, true
+	default:
+		return "", false
+	}
+}
+
 // Job represents a YouTube upload job queued on the server and executed directly by the cab daemon.
 type Job struct {
 	ID             string    `json:"id" firestore:"id"`
@@ -484,6 +507,22 @@ type Job struct {
 	CreatedAt      time.Time `json:"created_at" firestore:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at" firestore:"updated_at"`
 	ExpiresAt      time.Time `json:"expires_at,omitzero" firestore:"expires_at"`
+
+	// Description and Privacy are what the player chose. Read them through VideoSettings.
+	Description string       `json:"description,omitempty" firestore:"description"`
+	Privacy     VideoPrivacy `json:"privacy,omitempty" firestore:"privacy"`
+	// YouTubePrivacy is what the video ended up with, which can be stricter than Privacy. It is empty
+	// until the upload is done, and for older cabs, which upload everything as unlisted.
+	YouTubePrivacy VideoPrivacy `json:"youtube_privacy,omitempty" firestore:"youtube_privacy"`
+}
+
+// VideoSettings returns the description and privacy for the video. Jobs from before players could
+// choose them have no Privacy, and get the defaults.
+func (j Job) VideoSettings() (description string, privacy VideoPrivacy) {
+	if j.Privacy == "" {
+		return DefaultVideoDescription, VideoUnlisted
+	}
+	return j.Description, j.Privacy
 }
 
 // IsTerminal reports whether the upload job has finished (done or failed).

@@ -655,7 +655,7 @@ func testClipsJobsAndCommands(t *testing.T, st Store) {
 
 	// Jobs CRUD + pending + CanRetry.
 	for _, j := range []Job{
-		{ID: "job-1", ArcadeSlug: "arcade-a", CabID: "cab-1", ClipID: "clip-1", UserSub: "u1", Title: "A1", Status: JobStatusQueued, CreatedAt: base},
+		{ID: "job-1", ArcadeSlug: "arcade-a", CabID: "cab-1", ClipID: "clip-1", UserSub: "u1", Title: "A1", Description: "Best run", Privacy: VideoPrivate, Status: JobStatusQueued, CreatedAt: base},
 		{ID: "job-2", ArcadeSlug: "arcade-b", CabID: "cab-2", ClipID: "clip-2", UserSub: "u1", Title: "B1", Status: JobStatusDone, CreatedAt: base.Add(time.Minute)},
 		{ID: "job-3", ArcadeSlug: "arcade-a", CabID: "cab-1", ClipID: "clip-3", UserSub: "u1", Title: "A2", Status: JobStatusFailed, ErrorMessage: "boom", CreatedAt: base.Add(2 * time.Minute)},
 	} {
@@ -666,6 +666,13 @@ func testClipsJobsAndCommands(t *testing.T, st Store) {
 	pendingJobs, err := st.ListPendingJobsByCab(ctx, "cab-1", 5)
 	if err != nil || len(pendingJobs) != 1 || pendingJobs[0].ID != "job-1" {
 		t.Fatalf("ListPendingJobsByCab = (%+v, %v)", pendingJobs, err)
+	}
+	pendingJobs[0].YouTubePrivacy = VideoPrivate
+	if err := st.UpdateJob(ctx, pendingJobs[0]); err != nil {
+		t.Fatal(err)
+	}
+	if j, err := st.GetJob(ctx, "job-1"); err != nil || j.Description != "Best run" || j.Privacy != VideoPrivate || j.YouTubePrivacy != VideoPrivate {
+		t.Fatalf("GetJob = (%+v, %v), want the saved video settings", j, err)
 	}
 	jobsA, err := st.ListJobsByUserAndArcade(ctx, "u1", "arcade-a", 10)
 	if err != nil || len(jobsA) != 2 || jobsA[0].ID != "job-3" || !jobsA[0].CanRetry || jobsA[1].CanRetry {

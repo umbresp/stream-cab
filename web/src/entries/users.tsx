@@ -81,7 +81,7 @@ function UsersApp() {
         <p>
           Stream Cab records rhythm game cabinets at participating arcades and gives players private
           video clips of the songs they play. You can watch and download your clips. If you connect
-          YouTube, you can also choose clips to upload to your own channel as unlisted videos.
+          YouTube, you can also choose clips to upload to your own channel.
         </p>
         <p>
           Signing in with Google keeps your clips private to you. We never ask for your email, name,

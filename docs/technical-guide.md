@@ -34,7 +34,7 @@ Windows OBS PC (stream-cab-daemon.exe)
 
 - **Zero Google PII:** Sign-in requests `openid` only (never `email` or `profile`). Accounts are keyed by opaque Google `sub` identifiers, and players pick a display name per arcade.
 - **Clip length cap:** Custom clips are capped at **4 hours** inside the cab's retention window; the UI shows an amber warning above `14:55` because unverified YouTube accounts cap uploads at 15 minutes.
-- **Direct YouTube uploads:** OAuth `youtube.upload` tokens are encrypted at rest on the server and never touch the arcade PC. Each upload job receives a short-lived access token so the daemon streams raw MP4 bytes directly to YouTube as `unlisted`.
+- **Direct YouTube uploads:** OAuth `youtube.upload` tokens are encrypted at rest on the server and never touch the arcade PC. Each upload job receives a short-lived access token so the daemon streams raw MP4 bytes directly to YouTube with the title, description, and visibility the player chose (`unlisted` by default).
 
 ## Cabinet Daemon Setup (Windows + OBS)
 

@@ -56,6 +56,7 @@ import {
   segmentLabelPadding,
 } from "./timelinePlayerStyle";
 import { useSegmentAnchor } from "./useSegmentAnchor";
+import { ScoreText } from "./ScoreText";
 
 export { spriteStyle };
 
@@ -1781,9 +1782,11 @@ export function DvrTimeline({
                             ) : null}
                             <span className="truncate">
                               {hudContext.p1.player?.shortLabel ?? ""}
-                              {!hudContext.p2 && hudContext.p1.song
-                                ? `${hudContext.p1.player ? " · " : ""}${hudContext.p1.song.title || hudContext.p1.song.pillLabel}`
-                                : ""}
+                              <ScoreText>
+                                {!hudContext.p2 && hudContext.p1.song
+                                  ? `${hudContext.p1.player ? " · " : ""}${hudContext.p1.song.title || hudContext.p1.song.pillLabel}`
+                                  : ""}
+                              </ScoreText>
                             </span>
                           </span>
                         ) : null}
@@ -1810,9 +1813,11 @@ export function DvrTimeline({
                             ) : null}
                             <span className="truncate">
                               {hudContext.p2.player?.shortLabel ?? ""}
-                              {!hudContext.p1 && hudContext.p2.song
-                                ? `${hudContext.p2.player ? " · " : ""}${hudContext.p2.song.title || hudContext.p2.song.pillLabel}`
-                                : ""}
+                              <ScoreText>
+                                {!hudContext.p1 && hudContext.p2.song
+                                  ? `${hudContext.p2.player ? " · " : ""}${hudContext.p2.song.title || hudContext.p2.song.pillLabel}`
+                                  : ""}
+                              </ScoreText>
                             </span>
                           </span>
                         ) : null}
@@ -2155,7 +2160,7 @@ export function DvrTimeline({
                                   } focus:outline-none focus-visible:ring-1 focus-visible:ring-white`}
                                 >
                                   {labelPadding ? (
-                                    <span className="sticky left-0 max-w-full truncate">{song.pillLabel}</span>
+                                    <span className="sticky left-0 max-w-full truncate"><ScoreText>{song.pillLabel}</ScoreText></span>
                                   ) : null}
                                 </button>
                               );

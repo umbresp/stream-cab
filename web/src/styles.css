@@ -27,6 +27,15 @@
   --color-warn-ink: #f0cb85;
   --color-danger: #ec5b60;
   --color-danger-ink: #f4a3a5;
+  /* The game's colors for charts, letter grades, and plates, sampled from its screens. The reds are
+     lighter than in the game, so that small text stays readable. */
+  --color-singles: #ff4055;
+  --color-doubles: #2ec81c;
+  --color-coop: #f3e514;
+  --color-grade-bronze: #d8703c;
+  --color-grade-silver: #c3c6c8;
+  --color-grade-gold: #e5cc1a;
+  --color-grade-blue: #8accf2;
   --shadow-float: 0 12px 32px rgb(0 0 0 / 0.55);
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

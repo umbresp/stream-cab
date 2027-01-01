@@ -10,6 +10,7 @@ import { formatClockTime, formatSpanDuration } from "../lib/hub";
 import type { DvrSessionEntry } from "./dvrTimelineMath";
 import { Segmented } from "./Segmented";
 import { getPlayerColor } from "./timelinePlayerStyle";
+import { ScoreText } from "./ScoreText";
 
 export interface PickableSong {
   key: string;
@@ -183,16 +184,16 @@ export function DvrPickList<S extends PickableSong>({
                 <span className="w-6 shrink-0 text-xs text-subtle">{song.laneLabel}</span>
                 <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
                   <span className="truncate font-medium text-ink sm:flex-1">
-                    {song.title || song.pillLabel}
+                    <ScoreText>{song.title || song.pillLabel}</ScoreText>
                   </span>
                   <span className="flex min-w-0 items-center gap-3 text-xs text-muted sm:contents sm:text-sm">
-                    <span className="shrink-0 tabular-nums sm:w-10">{song.chart}</span>
+                    <span className="shrink-0 tabular-nums sm:w-10"><ScoreText>{song.chart}</ScoreText></span>
                     <span
                       className={`shrink-0 tabular-nums sm:w-32 ${
                         song.outcome === "failed" ? "text-danger-ink" : ""
                       }`}
                     >
-                      {song.result}
+                      <ScoreText>{song.result}</ScoreText>
                     </span>
                     <span className="flex min-w-0 items-center gap-1.5 sm:w-36">
                       {song.playerLabel ? (

@@ -2326,6 +2326,125 @@ func TestClipAndUploadTitleValidation(t *testing.T) {
 	}
 }
 
+func TestUploadVideoSettings(t *testing.T) {
+	ctx := context.Background()
+	mockGoogle := newMockGoogleServer(t)
+	box, err := crypto.NewBox(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := cloudstore.OpenSQLite(filepath.Join(t.TempDir(), "test.db"), box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv := New(st, &auth.GoogleClient{
+		ClientID:     "cid",
+		ClientSecret: "csec",
+		RedirectURL:  "http://cloud.local/auth/google/callback",
+		HTTPClient:   mockGoogle.Client(),
+		AuthURL:      mockGoogle.URL + "/auth",
+		TokenURL:     mockGoogle.URL + "/token",
+		UserInfoURL:  mockGoogle.URL + "/userinfo",
+	}, Config{PublicBaseURL: "https://example.test", ActiveWindow: time.Minute})
+
+	now := time.Now().UTC()
+	const player, cabToken = "sub-owner-a", "cab-token"
+	for _, err := range []error{
+		st.CreateArcade(ctx, cloudstore.Arcade{Slug: "arc", Name: "Arc", OwnerSub: player}),
+		st.UpsertUser(ctx, cloudstore.User{GoogleSub: player}),
+		st.UpsertCab(ctx, cloudstore.Cab{ID: "cab-1", ArcadeSlug: "arc", Name: "Cab 1", DaemonTokenHash: crypto.HashToken(cabToken), LastSeenAt: now}),
+		st.UpsertArcadeProfile(ctx, cloudstore.ArcadeProfile{ArcadeSlug: "arc", UserSub: player, DisplayName: "Owner A"}),
+		st.UpdateArcadeProfileYouTubeTokens(ctx, "arc", player, "tok-yt", "ref-yt", now.Add(time.Hour)),
+		st.CreateClip(ctx, cloudstore.Clip{ID: "clip-1", ArcadeSlug: "arc", CabID: "cab-1", UserSub: player, Title: "Clip", Status: cloudstore.ClipStatusReady, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	session, err := st.CreateSession(ctx, player, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// post sends body and decodes the reply into out, if there is one.
+	post := func(path, body string, daemon bool, out any) int {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if daemon {
+			req.Header.Set("Authorization", "Bearer "+cabToken)
+		} else {
+			req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+		}
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if out != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
+				t.Fatalf("%s: %v in %s", path, err, rec.Body)
+			}
+		}
+		return rec.Code
+	}
+	upload := func(body string) cloudstore.Job {
+		t.Helper()
+		var out struct {
+			Job cloudstore.Job `json:"job"`
+		}
+		if code := post("/api/arcades/arc/clips/clip-1/upload", body, false, &out); code != http.StatusAccepted {
+			t.Fatalf("upload %s = %d, want 202", body, code)
+		}
+		return out.Job
+	}
+	type claimReply struct {
+		Description string `json:"description"`
+		Privacy     string `json:"privacy"`
+	}
+
+	for name, body := range map[string]string{
+		"unknown privacy":  `{"privacy":"secret"}`,
+		"angle bracket":    `{"description":"a < b"}`,
+		"long description": `{"description":"` + strings.Repeat("♪", 1667) + `"}`, // 5001 bytes
+	} {
+		if code := post("/api/arcades/arc/clips/clip-1/upload", body, false, nil); code != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", name, code)
+		}
+	}
+
+	t.Run("a page that sends no settings gets the defaults", func(t *testing.T) {
+		job := upload(`{"title":"Clip"}`)
+		var got claimReply
+		if code := post("/daemon/v1/jobs/"+job.ID+"/claim", "", true, &got); code != http.StatusOK {
+			t.Fatalf("claim = %d, want 200", code)
+		}
+		if want := (claimReply{cloudstore.DefaultVideoDescription, "unlisted"}); got != want {
+			t.Fatalf("claim = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("the cab gets what the player chose, including no description", func(t *testing.T) {
+		job := upload(`{"description":"","privacy":"private"}`)
+		var got claimReply
+		if code := post("/daemon/v1/jobs/"+job.ID+"/claim", "", true, &got); code != http.StatusOK {
+			t.Fatalf("claim = %d, want 200", code)
+		}
+		if want := (claimReply{"", "private"}); got != want {
+			t.Fatalf("claim = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("saves the privacy that YouTube set", func(t *testing.T) {
+		job := upload(`{"description":"Best run","privacy":"public"}`)
+		if code := post("/daemon/v1/jobs/"+job.ID+"/complete", `{"youtube_video_id":"yt-1","youtube_privacy":"private"}`, true, nil); code != http.StatusOK {
+			t.Fatalf("complete = %d, want 200", code)
+		}
+		done, err := st.GetJob(ctx, job.ID)
+		if err != nil || done.Privacy != cloudstore.VideoPublic || done.YouTubePrivacy != cloudstore.VideoPrivate {
+			t.Fatalf("job = (%+v, %v), want public as chosen and private as set", done, err)
+		}
+	})
+}
+
 func TestTimelineOmitsPlayerUserSub(t *testing.T) {
 	env := newAutoSaveTestEnv(t)
 	now := time.Now().UTC().Truncate(time.Second)

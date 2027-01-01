@@ -1,5 +1,6 @@
 import { formatResultShort } from "../../lib/hub";
 import type { TestDetectionResult } from "../../types";
+import { ScoreText } from "../ScoreText";
 
 function isSafeImageDataURL(url?: string): boolean {
   if (!url) return false;
@@ -18,7 +19,7 @@ export function DetectionResult({ result }: { result: TestDetectionResult }) {
       {result.song && (result.song.title || charts.length > 0) ? (
         <p>
           Song: {result.song.title || "(no title)"}
-          {charts.length > 0 ? ` · ${charts.join(" / ")}` : ""}
+          <ScoreText>{charts.length > 0 ? ` · ${charts.join(" / ")}` : ""}</ScoreText>
         </p>
       ) : null}
       {result.ignored_rivals?.length ? <p>Ignored rivals: {result.ignored_rivals.join(", ")}</p> : null}

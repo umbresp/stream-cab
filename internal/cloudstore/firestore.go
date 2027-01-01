@@ -109,6 +109,9 @@ type fsJobDoc struct {
 	ClipID         string    `firestore:"clip_id"`
 	UserSub        string    `firestore:"user_sub"`
 	Title          string    `firestore:"title"`
+	Description    string    `firestore:"description"`
+	Privacy        string    `firestore:"privacy"`
+	YouTubePrivacy string    `firestore:"youtube_privacy"`
 	Status         string    `firestore:"status"`
 	StatusDetail   string    `firestore:"status_detail"`
 	BytesUploaded  int64     `firestore:"bytes_uploaded"`
@@ -2189,6 +2192,9 @@ func toFSJob(j Job) fsJobDoc {
 		BytesTotal:     j.BytesTotal,
 		DurationSec:    j.DurationSec,
 		YouTubeVideoID: j.YouTubeVideoID,
+		Description:    j.Description,
+		Privacy:        string(j.Privacy),
+		YouTubePrivacy: string(j.YouTubePrivacy),
 		ErrorCode:      j.ErrorCode,
 		ErrorMessage:   j.ErrorMessage,
 		Archived:       j.Archived,
@@ -2217,6 +2223,9 @@ func fromFSJob(d fsJobDoc) Job {
 		BytesTotal:     d.BytesTotal,
 		DurationSec:    d.DurationSec,
 		YouTubeVideoID: d.YouTubeVideoID,
+		Description:    d.Description,
+		Privacy:        VideoPrivacy(d.Privacy),
+		YouTubePrivacy: VideoPrivacy(d.YouTubePrivacy),
 		ErrorCode:      d.ErrorCode,
 		ErrorMessage:   d.ErrorMessage,
 		Archived:       d.Archived,

@@ -735,10 +735,13 @@ func (s *Server) handleDaemonClaimJob(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logUploadStatus(job)
 
+	description, privacy := job.VideoSettings()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"job_id":       job.ID,
 		"clip_id":      job.ClipID,
 		"title":        job.Title,
+		"description":  description,
+		"privacy":      privacy,
 		"access_token": accessToken,
 	})
 }
@@ -777,6 +780,7 @@ func (s *Server) updateDaemonJob(w http.ResponseWriter, r *http.Request, forcedS
 		BytesTotal     int64                `json:"bytes_total"`
 		DurationSec    float64              `json:"duration_sec"`
 		YouTubeVideoID string               `json:"youtube_video_id"`
+		YouTubePrivacy string               `json:"youtube_privacy"`
 		ErrorCode      string               `json:"error_code"`
 		ErrorMessage   string               `json:"error_message"`
 	}
@@ -814,6 +818,9 @@ func (s *Server) updateDaemonJob(w http.ResponseWriter, r *http.Request, forcedS
 	}
 	if req.YouTubeVideoID != "" {
 		job.YouTubeVideoID = req.YouTubeVideoID
+	}
+	if privacy, ok := cloudstore.ParseVideoPrivacy(req.YouTubePrivacy); ok {
+		job.YouTubePrivacy = privacy
 	}
 	if req.ErrorCode != "" || forcedStatus == "" {
 		job.ErrorCode = req.ErrorCode

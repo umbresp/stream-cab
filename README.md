@@ -1,6 +1,6 @@
 # Stream Cab
 
-A private arcade DVR and automatic clip recorder for rhythm-game and arcade communities. Players watch live cabinet footage from their phone, get clips of their songs saved automatically, cut custom clips up to 4 hours long, and optionally send them straight to their own YouTube channel as unlisted videos—without sharing their email address.
+A private arcade DVR and automatic clip recorder for rhythm-game and arcade communities. Players watch live cabinet footage from their phone, get clips of their songs saved automatically, cut custom clips up to 4 hours long, and optionally send them straight to their own YouTube channel—without sharing their email address.
 
 ## Try the Live Demo
 
@@ -14,7 +14,7 @@ Explore Stream Cab with no account or cabinet required:
 - **Automatic song clips & detection:** Link your in-game tag (for supported games like Pump It Up) and Stream Cab detects songs, charts, scores, and pass/fail results automatically—saving clips of your plays with no manual cutting. Basic Mode sessions appear cleanly on the timeline too.
 - **Live DVR playback & timeline scrubbing:** Watch and rewind hours of cabinet video from your phone with a zoomable audio waveform, visual thumbnail strip, and clickable song markers.
 - **Custom clips up to 4 hours:** Drag start and end handles or tap quick presets (**Last 2m / 5m / 15m / 30m**) to save clips up to 4 hours long. Preview and download in the browser; clips expire automatically after your arcade's retention period (24 hours by default, up to 30 days).
-- **One-tap unlisted YouTube uploads:** Optionally connect YouTube per arcade to send clips directly to your personal channel as unlisted videos, with live upload progress and archiving.
+- **YouTube uploads:** Optionally connect YouTube per arcade to send clips directly to your personal channel. Choose the title, description, and visibility (unlisted by default), with live upload progress and archiving.
 - **Privacy-first access:** Sign in with Google without sharing your email address, real name, or profile picture—pick your own display name per arcade. Arcades are unlisted and approval-only, and you can disconnect YouTube or delete your account anytime.
 - **Multi-cabinet arcade & player management:** Run multiple cabinets under one arcade link, approve or block players by display name (with pending requests surfaced right at the top of the player page for admins), toggle per-player **Auto-save** and **Live view** permissions, and invite co-admins with one-time codes.
 - **Remote cabinet controls:** Monitor cabinet and recording health remotely, switch low-bandwidth live preview on or off without lowering clip quality, toggle recording, apply recommended recording settings in one click, set live-view and clip retention with live disk-space estimates, and safely restart a cabinet from the dashboard.
@@ -27,7 +27,7 @@ Everything runs in your phone's browser—no app install or arcade PC login need
 2. **Sign in with Google:** No email address, name, or profile photo is shared with Stream Cab or your arcade.
 3. **Request access:** Pick a display name your arcade admin will recognize.
 4. **Get approved & link your game tag:** Once approved, songs played under your linked game tag are saved automatically when **Auto-save** is enabled.
-5. **Watch, clip, and share:** If **Live view** is enabled for you, scrub the timeline and extract custom clips up to **4 hours** long (clips over `14:55` show a reminder in case your YouTube account isn't verified for uploads over 15 minutes). Download clips directly or upload them to YouTube as unlisted videos.
+5. **Watch, clip, and share:** If **Live view** is enabled for you, scrub the timeline and extract custom clips up to **4 hours** long (clips over `14:55` show a reminder in case your YouTube account isn't verified for uploads over 15 minutes). Download clips directly or upload them to YouTube with the title, description, and visibility you choose.
 
 See `/privacy` and `/terms` on your instance for full privacy details.
 

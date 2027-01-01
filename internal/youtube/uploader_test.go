@@ -72,7 +72,7 @@ func TestResumableChunkedUploadWithRetry(t *testing.T) {
 
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"id":"yt_video_999"}`))
+			_, _ = w.Write([]byte(`{"id":"yt_video_999","status":{"privacyStatus":"private"}}`))
 			return
 		}
 		http.NotFound(w, r)
@@ -86,7 +86,7 @@ func TestResumableChunkedUploadWithRetry(t *testing.T) {
 	}
 
 	var lastUploaded, lastTotal int64
-	videoID, err := uploader.Upload(context.Background(), UploadRequest{
+	video, err := uploader.Upload(context.Background(), UploadRequest{
 		AccessToken: "tok-123",
 		FilePath:    videoPath,
 		Title:       "Cab Replay — Test",
@@ -99,8 +99,8 @@ func TestResumableChunkedUploadWithRetry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Upload failed: %v", err)
 	}
-	if videoID != "yt_video_999" {
-		t.Fatalf("videoID = %q, want yt_video_999", videoID)
+	if want := (UploadedVideo{ID: "yt_video_999", Privacy: "private"}); video != want {
+		t.Fatalf("video = %+v, want %+v, with the privacy that YouTube set", video, want)
 	}
 	if !bytes.Equal(received.Bytes(), data) {
 		t.Fatalf("uploaded bytes mismatch: got %d, want %d", received.Len(), len(data))
@@ -212,7 +212,7 @@ func TestUploadCompletesOnResumeProbe200AfterDroppedFinalChunk(t *testing.T) {
 		UploadInitURL: srv.URL + "/upload",
 		ChunkSize:     128 * 1024,
 	}
-	videoID, err := uploader.Upload(context.Background(), UploadRequest{
+	video, err := uploader.Upload(context.Background(), UploadRequest{
 		AccessToken: "tok-123",
 		FilePath:    videoPath,
 		Title:       "Final Chunk Dedup",
@@ -221,8 +221,8 @@ func TestUploadCompletesOnResumeProbe200AfterDroppedFinalChunk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Upload failed: %v", err)
 	}
-	if videoID != "yt_dedup_42" {
-		t.Fatalf("videoID = %q, want yt_dedup_42", videoID)
+	if video.ID != "yt_dedup_42" {
+		t.Fatalf("video ID = %q, want yt_dedup_42", video.ID)
 	}
 	if putAttempts.Load() != 1 {
 		t.Fatalf("expected 1 chunk PUT attempt before dedup probe succeeded, got %d", putAttempts.Load())

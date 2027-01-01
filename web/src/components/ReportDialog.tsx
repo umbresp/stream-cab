@@ -1,10 +1,11 @@
 import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import type { ArcadeAPI } from "../lib/api";
 import { formatRecordedAt } from "../lib/hub";
 import { fromWallTime, toWallTime } from "../lib/wallTime";
 import type { CabView, ClipItem, CreateReportResponse, ReportProblem } from "../types";
 import { CopyButton, Field, inputClass, Notice, plainButton, primaryButton } from "./admin/ui";
+import { Modal } from "./Modal";
+import { ScoreText } from "./ScoreText";
 
 const NOTE_MAX = 500;
 /** Reports can only be about times that logs still cover. */
@@ -53,7 +54,6 @@ export function ReportDialog({
   clip?: ClipItem;
   onClose: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const resultRef = useRef<HTMLHeadingElement | null>(null);
   const titleId = useId();
   const noteHintId = useId();
@@ -66,13 +66,6 @@ export function ReportDialog({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [report, setReport] = useState<CreateReportResponse | null>(null);
-
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    // Close it while it is still on the page, so that the browser returns the focus.
-    return () => dialog?.close();
-  }, []);
 
   useLayoutEffect(() => {
     if (report) resultRef.current?.focus();
@@ -107,21 +100,9 @@ export function ReportDialog({
 
   const recordedAt = clip ? formatRecordedAt(clip.start_time, timezone) : "";
 
-  // On <body>, so that it does not count as the last child of a `space-y-*` container.
-  return createPortal(
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      // The code would be lost if the dialog closed while it is on its way.
-      onCancel={(e) => {
-        if (sending) e.preventDefault();
-      }}
-      // React's development mode closes and reopens the dialog once.
-      onClose={() => {
-        if (!dialogRef.current?.open) onClose();
-      }}
-      className="confirm-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border border-border-strong bg-surface p-0 text-ink shadow-float"
-    >
+  return (
+    // The code would be lost if the dialog closed while it is on its way.
+    <Modal labelledBy={titleId} busy={sending} onClose={onClose}>
       {report ? (
         <div className="space-y-4 p-5 sm:p-6">
           <div className="space-y-2">
@@ -159,7 +140,7 @@ export function ReportDialog({
             </h2>
             {clip ? (
               <p className="text-xs break-words text-muted">
-                {[clip.title || "Untitled clip", recordedAt].filter(Boolean).join(" · ")}
+                <ScoreText>{[clip.title || "Untitled clip", recordedAt].filter(Boolean).join(" · ")}</ScoreText>
               </p>
             ) : null}
           </div>
@@ -255,8 +236,7 @@ export function ReportDialog({
           </div>
         </form>
       )}
-    </dialog>,
-    document.body,
+    </Modal>
   );
 }
 

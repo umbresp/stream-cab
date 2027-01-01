@@ -65,27 +65,47 @@ func NewUploader() *Uploader {
 	}
 }
 
-// Upload uploads req.FilePath to YouTube and returns the created video ID.
-func (u *Uploader) Upload(ctx context.Context, req UploadRequest) (string, error) {
+// UploadedVideo is a video as YouTube created it.
+type UploadedVideo struct {
+	ID string
+	// Privacy can be stricter than the request asked for. It is empty if YouTube did not say.
+	Privacy string
+}
+
+func parseUploadedVideo(body []byte) (UploadedVideo, bool) {
+	var out struct {
+		ID     string `json:"id"`
+		Status struct {
+			PrivacyStatus string `json:"privacyStatus"`
+		} `json:"status"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil || out.ID == "" {
+		return UploadedVideo{}, false
+	}
+	return UploadedVideo{ID: out.ID, Privacy: out.Status.PrivacyStatus}, true
+}
+
+// Upload uploads req.FilePath to YouTube and returns the created video.
+func (u *Uploader) Upload(ctx context.Context, req UploadRequest) (UploadedVideo, error) {
 	f, err := os.Open(req.FilePath)
 	if err != nil {
-		return "", fmt.Errorf("open video file: %w", err)
+		return UploadedVideo{}, fmt.Errorf("open video file: %w", err)
 	}
 	defer f.Close()
 
 	info, err := f.Stat()
 	if err != nil {
-		return "", fmt.Errorf("stat video file: %w", err)
+		return UploadedVideo{}, fmt.Errorf("stat video file: %w", err)
 	}
 	totalSize := info.Size()
 	if totalSize <= 0 {
-		return "", errors.New("video file is empty")
+		return UploadedVideo{}, errors.New("video file is empty")
 	}
 
 	contentType := detectContentType(req.FilePath)
 	sessionURL, err := u.initiateSession(ctx, req, totalSize, contentType)
 	if err != nil {
-		return "", err
+		return UploadedVideo{}, err
 	}
 
 	chunkSize := u.ChunkSize
@@ -101,7 +121,7 @@ func (u *Uploader) Upload(ctx context.Context, req UploadRequest) (string, error
 
 	for offset < totalSize {
 		if ctx.Err() != nil {
-			return "", ctx.Err()
+			return UploadedVideo{}, ctx.Err()
 		}
 
 		remaining := totalSize - offset
@@ -112,23 +132,23 @@ func (u *Uploader) Upload(ctx context.Context, req UploadRequest) (string, error
 
 		n, readErr := readFullAt(f, buf[:toRead], offset)
 		if readErr != nil {
-			return "", fmt.Errorf("read video chunk at %d: %w", offset, readErr)
+			return UploadedVideo{}, fmt.Errorf("read video chunk at %d: %w", offset, readErr)
 		}
 
-		videoID, nextOffset, err := u.uploadChunkWithRetry(ctx, sessionURL, req.AccessToken, contentType, buf[:n], offset, totalSize)
+		video, nextOffset, err := u.uploadChunkWithRetry(ctx, sessionURL, req.AccessToken, contentType, buf[:n], offset, totalSize)
 		if err != nil {
-			return "", err
+			return UploadedVideo{}, err
 		}
 		offset = nextOffset
 		if req.OnProgress != nil {
 			req.OnProgress(offset, totalSize)
 		}
-		if videoID != "" {
-			return videoID, nil
+		if video.ID != "" {
+			return video, nil
 		}
 	}
 
-	return "", errors.New("upload reached end of file without receiving a video ID from YouTube")
+	return UploadedVideo{}, errors.New("upload reached end of file without receiving a video ID from YouTube")
 }
 
 func (u *Uploader) initiateSession(ctx context.Context, req UploadRequest, totalSize int64, contentType string) (string, error) {
@@ -193,18 +213,18 @@ func (u *Uploader) uploadChunkWithRetry(
 	sessionURL, accessToken, contentType string,
 	chunk []byte,
 	offset, totalSize int64,
-) (videoID string, nextOffset int64, err error) {
+) (video UploadedVideo, nextOffset int64, err error) {
 	end := offset + int64(len(chunk)) - 1
 	backoff := 2 * time.Second
 
 	for attempt := 0; attempt < maxChunkRetries; attempt++ {
 		if ctx.Err() != nil {
-			return "", offset, ctx.Err()
+			return UploadedVideo{}, offset, ctx.Err()
 		}
 
 		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPut, sessionURL, bytes.NewReader(chunk))
 		if reqErr != nil {
-			return "", offset, reqErr
+			return UploadedVideo{}, offset, reqErr
 		}
 		req.ContentLength = int64(len(chunk))
 		req.Header.Set("Authorization", "Bearer "+accessToken)
@@ -216,20 +236,20 @@ func (u *Uploader) uploadChunkWithRetry(
 			// Probe whether YouTube already accepted this chunk (or completed the upload) before retrying.
 			st := u.queryResumeStatus(ctx, sessionURL, accessToken, totalSize)
 			if st.completed {
-				return st.videoID, totalSize, nil
+				return st.video, totalSize, nil
 			}
 			if st.ok && st.nextOffset > offset {
-				return "", st.nextOffset, nil
+				return UploadedVideo{}, st.nextOffset, nil
 			}
 			if attempt == maxChunkRetries-1 {
 				// Anyone with the session's address can write to the upload, so keep it out of the error.
 				if urlErr, ok := errors.AsType[*url.Error](doErr); ok {
 					doErr = urlErr.Err
 				}
-				return "", offset, fmt.Errorf("upload chunk failed after retries: %w", doErr)
+				return UploadedVideo{}, offset, fmt.Errorf("upload chunk failed after retries: %w", doErr)
 			}
 			if err := sleepCtx(ctx, backoff); err != nil {
-				return "", offset, err
+				return UploadedVideo{}, offset, err
 			}
 			backoff *= 2
 			continue
@@ -240,49 +260,47 @@ func (u *Uploader) uploadChunkWithRetry(
 
 		switch resp.StatusCode {
 		case http.StatusOK, http.StatusCreated:
-			var out struct {
-				ID string `json:"id"`
-			}
-			if err := json.Unmarshal(body, &out); err != nil || out.ID == "" {
+			video, ok := parseUploadedVideo(body)
+			if !ok {
 				// The reply repeats the video's title and channel, so it must not end up in a log.
-				return "", totalSize, errors.New("YouTube's reply after the upload had no video ID")
+				return UploadedVideo{}, totalSize, errors.New("YouTube's reply after the upload had no video ID")
 			}
-			return out.ID, totalSize, nil
+			return video, totalSize, nil
 
 		case http.StatusPermanentRedirect: // 308 Resume Incomplete
 			if next, ok := parseRangeNextOffset(resp.Header.Get("Range")); ok {
-				return "", next, nil
+				return UploadedVideo{}, next, nil
 			}
-			return "", end + 1, nil
+			return UploadedVideo{}, end + 1, nil
 
 		case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 			st := u.queryResumeStatus(ctx, sessionURL, accessToken, totalSize)
 			if st.completed {
-				return st.videoID, totalSize, nil
+				return st.video, totalSize, nil
 			}
 			if st.ok && st.nextOffset > offset {
-				return "", st.nextOffset, nil
+				return UploadedVideo{}, st.nextOffset, nil
 			}
 			if attempt == maxChunkRetries-1 {
-				return "", offset, parseYouTubeError(resp.StatusCode, body)
+				return UploadedVideo{}, offset, parseYouTubeError(resp.StatusCode, body)
 			}
 			if err := sleepCtx(ctx, backoff); err != nil {
-				return "", offset, err
+				return UploadedVideo{}, offset, err
 			}
 			backoff *= 2
 			continue
 
 		default:
-			return "", offset, parseYouTubeError(resp.StatusCode, body)
+			return UploadedVideo{}, offset, parseYouTubeError(resp.StatusCode, body)
 		}
 	}
 
-	return "", offset, errors.New("upload chunk exhausted retries")
+	return UploadedVideo{}, offset, errors.New("upload chunk exhausted retries")
 }
 
 type resumeStatus struct {
 	completed  bool
-	videoID    string
+	video      UploadedVideo
 	nextOffset int64
 	ok         bool
 }
@@ -305,13 +323,11 @@ func (u *Uploader) queryResumeStatus(ctx context.Context, sessionURL, accessToke
 	switch resp.StatusCode {
 	case http.StatusOK, http.StatusCreated:
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		var out struct {
-			ID string `json:"id"`
-		}
-		if err := json.Unmarshal(body, &out); err != nil || out.ID == "" {
+		video, ok := parseUploadedVideo(body)
+		if !ok {
 			return resumeStatus{}
 		}
-		return resumeStatus{completed: true, videoID: out.ID, nextOffset: totalSize, ok: true}
+		return resumeStatus{completed: true, video: video, nextOffset: totalSize, ok: true}
 	case http.StatusPermanentRedirect:
 		next, ok := parseRangeNextOffset(resp.Header.Get("Range"))
 		return resumeStatus{nextOffset: next, ok: ok}

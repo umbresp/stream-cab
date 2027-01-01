@@ -373,6 +373,9 @@ export interface ReplaceableClip {
 
 export type JobStatus = "queued" | "uploading" | "done" | "failed";
 
+/** Who can watch a video on YouTube. */
+export type VideoPrivacy = "public" | "unlisted" | "private";
+
 export interface JobItem {
   id: string;
   cab_id: string;
@@ -385,6 +388,10 @@ export interface JobItem {
   bytes_total: number;
   duration_sec: number;
   youtube_video_id?: string;
+  /** What the player chose. Not set for uploads from before they could. */
+  privacy?: VideoPrivacy;
+  /** What the video ended up with, once the upload is done. Not set by older cabs. */
+  youtube_privacy?: VideoPrivacy;
   error_code?: string;
   error_message?: string;
   archived?: boolean;

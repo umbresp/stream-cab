@@ -2,7 +2,7 @@
 
 ## Goal
 
-Give any arcade or rhythm-game community clean player and operator URLs (`/<slug>` and `/admin`) for scrubbing a continuous OBS DVR timeline (6 hours by default), extracting private, self-deleting MP4 clips of any length, and optionally uploading chosen clips directly to players' **personal YouTube accounts** as **unlisted** videos—with **zero Google PII** collected (`openid` only), **zero OAuth secrets on arcade PCs**, and **zero inbound ports** on arcade networks.
+Give any arcade or rhythm-game community clean player and operator URLs (`/<slug>` and `/admin`) for scrubbing a continuous OBS DVR timeline (6 hours by default), extracting private, self-deleting MP4 clips of any length, and optionally uploading chosen clips directly to players' **personal YouTube accounts** (**unlisted** by default)—with **zero Google PII** collected (`openid` only), **zero OAuth secrets on arcade PCs**, and **zero inbound ports** on arcade networks.
 
 ## Architecture
 

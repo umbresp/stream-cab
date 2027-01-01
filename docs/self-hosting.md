@@ -150,7 +150,7 @@ To remove the 100-user cap, hide the warning screen, and support YouTube Brand A
   2. Scrubbing a cabinet's 5-second sprite-sheet timeline and extracting a private MP4 clip.
   3. Connecting `youtube.upload` on the Google OAuth consent screen (clearly showing the URL bar, app name, and `youtube.upload` scope in English).
   4. Uploading the clip as an unlisted video and confirming it appears on the user's YouTube channel.
-- [ ] **Scope justification written** concisely explaining why `youtube.upload` is needed (uploading the player's own extracted arcade clip as an unlisted video directly to their personal YouTube channel).
+- [ ] **Scope justification written** concisely explaining why `youtube.upload` is needed (uploading the player's own extracted arcade clip, with the title, description, and visibility they choose, directly to their personal YouTube channel).
 
 ---
 

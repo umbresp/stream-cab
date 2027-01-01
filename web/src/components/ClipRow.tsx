@@ -5,6 +5,7 @@ import type { ClipItem, JobItem } from "../types";
 import { ClipPlayer } from "./ClipPlayer";
 import { HintButton } from "./HintButton";
 import { MenuList } from "./MenuList";
+import { ScoreText } from "./ScoreText";
 
 const YOUTUBE_UNVERIFIED_LIMIT_SEC = 895;
 /** Clips that are deleted sooner than this say so in the list. */
@@ -140,13 +141,13 @@ export function ClipRow({
       <span className="min-w-0 flex-1 sm:grid sm:grid-cols-[minmax(0,1fr)_3.5rem_8.5rem] sm:items-center sm:gap-x-4">
         <span className="block min-w-0">
           <span className="line-clamp-2 text-sm leading-snug font-semibold break-words text-ink sm:text-base">
-            {played?.song ?? title}
+            <ScoreText>{played?.song ?? title}</ScoreText>
           </span>
           {/* On phones the result goes under the song. Wider screens have columns for it. */}
           {played ? (
             <span className="mt-0.5 flex gap-2 text-sm font-medium tabular-nums text-ink sm:hidden">
-              <span>{played.chart}</span>
-              <span className="truncate">{played.score}</span>
+              <span><ScoreText>{played.chart}</ScoreText></span>
+              <span className="truncate"><ScoreText>{played.score}</ScoreText></span>
             </span>
           ) : null}
           <span className="mt-0.5 block truncate text-xs tabular-nums text-subtle">
@@ -164,10 +165,10 @@ export function ClipRow({
           </span>
         </span>
         <span className="hidden text-sm font-medium tabular-nums text-muted sm:block">
-          {played?.chart}
+          <ScoreText>{played?.chart}</ScoreText>
         </span>
         <span className="hidden text-sm font-medium tabular-nums text-ink sm:block">
-          {played?.score}
+          <ScoreText>{played?.score}</ScoreText>
         </span>
       </span>
     </>

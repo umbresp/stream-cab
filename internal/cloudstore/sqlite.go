@@ -210,6 +210,9 @@ CREATE TABLE IF NOT EXISTS jobs (
 	bytes_total INTEGER NOT NULL DEFAULT 0,
 	duration_sec REAL NOT NULL DEFAULT 0,
 	youtube_video_id TEXT NOT NULL DEFAULT '',
+	description TEXT NOT NULL DEFAULT '',
+	privacy TEXT NOT NULL DEFAULT '',
+	youtube_privacy TEXT NOT NULL DEFAULT '',
 	error_code TEXT NOT NULL DEFAULT '',
 	error_message TEXT NOT NULL DEFAULT '',
 	archived INTEGER NOT NULL DEFAULT 0,
@@ -276,6 +279,9 @@ CREATE INDEX IF NOT EXISTS idx_commands_cab_status ON commands(cab_id, status, c
 		`ALTER TABLE commands ADD COLUMN result_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE jobs ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE jobs ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE jobs ADD COLUMN description TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE jobs ADD COLUMN privacy TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE jobs ADD COLUMN youtube_privacy TEXT NOT NULL DEFAULT ''`,
 	}
 	for _, stmt := range alters {
 		if _, err := s.db.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
@@ -2009,7 +2015,8 @@ func (s *SQLiteStore) CreateAutoSavedClip(ctx context.Context, c Clip, claimID s
 
 const jobSelectCols = `id, arcade_slug, cab_id, cab_name, clip_id, user_sub, title,
 	status, status_detail, bytes_uploaded, bytes_total, duration_sec,
-	youtube_video_id, error_code, error_message, archived, created_at, updated_at, expires_at`
+	youtube_video_id, error_code, error_message, archived, created_at, updated_at, expires_at,
+	description, privacy, youtube_privacy`
 
 func (s *SQLiteStore) CreateJob(ctx context.Context, j Job) error {
 	now := time.Now().UTC()
@@ -2023,20 +2030,21 @@ func (s *SQLiteStore) CreateJob(ctx context.Context, j Job) error {
 	}
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO jobs (`+jobSelectCols+`)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		j.ID, j.ArcadeSlug, j.CabID, j.CabName, j.ClipID, j.UserSub, j.Title,
 		string(j.Status), j.StatusDetail, j.BytesUploaded, j.BytesTotal, j.DurationSec,
-		j.YouTubeVideoID, j.ErrorCode, j.ErrorMessage, boolToInt(j.Archived), unixNanoOrZero(created), unixNanoOrZero(updated), unixNanoOrZero(j.ExpiresAt))
+		j.YouTubeVideoID, j.ErrorCode, j.ErrorMessage, boolToInt(j.Archived), unixNanoOrZero(created), unixNanoOrZero(updated), unixNanoOrZero(j.ExpiresAt),
+		j.Description, string(j.Privacy), string(j.YouTubePrivacy))
 	return err
 }
 
 func (s *SQLiteStore) UpdateJob(ctx context.Context, j Job) error {
 	res, err := s.db.ExecContext(ctx, `
 UPDATE jobs SET arcade_slug=?, status=?, status_detail=?, bytes_uploaded=?, bytes_total=?, duration_sec=?,
-                youtube_video_id=?, error_code=?, error_message=?, archived=?, updated_at=?, expires_at=?
+                youtube_video_id=?, youtube_privacy=?, error_code=?, error_message=?, archived=?, updated_at=?, expires_at=?
 WHERE id=?`,
 		j.ArcadeSlug, string(j.Status), j.StatusDetail, j.BytesUploaded, j.BytesTotal, j.DurationSec,
-		j.YouTubeVideoID, j.ErrorCode, j.ErrorMessage, boolToInt(j.Archived), unixNanoOrZero(time.Now().UTC()), unixNanoOrZero(j.ExpiresAt), j.ID)
+		j.YouTubeVideoID, string(j.YouTubePrivacy), j.ErrorCode, j.ErrorMessage, boolToInt(j.Archived), unixNanoOrZero(time.Now().UTC()), unixNanoOrZero(j.ExpiresAt), j.ID)
 	if err != nil {
 		return err
 	}
@@ -2341,6 +2349,7 @@ func scanSQLiteJob(sc rowScanner) (Job, error) {
 		&j.ID, &j.ArcadeSlug, &j.CabID, &j.CabName, &j.ClipID, &j.UserSub, &j.Title,
 		&status, &j.StatusDetail, &j.BytesUploaded, &j.BytesTotal, &j.DurationSec,
 		&j.YouTubeVideoID, &j.ErrorCode, &j.ErrorMessage, &archived, &created, &updated, &expires,
+		&j.Description, &j.Privacy, &j.YouTubePrivacy,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound

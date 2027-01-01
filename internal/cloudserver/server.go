@@ -51,6 +51,7 @@ const (
 	splitCooldown          = 15 * time.Second
 	staleUploadRetryAfter  = 15 * time.Minute
 	maxClipTitleRunes      = 100
+	maxVideoDescBytes      = 5000 // YouTube counts bytes here.
 	inviteTTL              = 14 * 24 * time.Hour
 	maxTimelineHLSSegments = 24000 // 24 hours of 4-second segments, and some to spare
 	timelineCacheTTL       = 2 * time.Second
@@ -2724,6 +2725,17 @@ func validateClipTitle(raw string) (string, error) {
 	return title, nil
 }
 
+func validateVideoDescription(raw string) (string, error) {
+	desc := strings.TrimSpace(raw)
+	if strings.ContainsAny(desc, "<>") {
+		return "", errors.New("Description cannot contain '<' or '>' characters.")
+	}
+	if len(desc) > maxVideoDescBytes {
+		return "", errors.New("Description is too long for YouTube.")
+	}
+	return desc, nil
+}
+
 func (s *Server) handleCreateClip(w http.ResponseWriter, r *http.Request) {
 	authRes := s.authorizeLiveView(r)
 	if authRes.canceled {
@@ -3001,8 +3013,11 @@ func (s *Server) handleUploadClip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Pages from before players could choose these leave out description and privacy.
 	var req struct {
-		Title string `json:"title"`
+		Title       string  `json:"title"`
+		Description *string `json:"description"`
+		Privacy     *string `json:"privacy"`
 	}
 	if r.Body != nil {
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
@@ -3018,6 +3033,20 @@ func (s *Server) handleUploadClip(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
+	}
+	description, privacy := cloudstore.DefaultVideoDescription, cloudstore.VideoUnlisted
+	if req.Description != nil {
+		if description, err = validateVideoDescription(*req.Description); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+	}
+	if req.Privacy != nil {
+		var ok bool
+		if privacy, ok = cloudstore.ParseVideoPrivacy(*req.Privacy); !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Visibility must be public, unlisted or private."})
+			return
+		}
 	}
 
 	if !s.oauthConfigured() {
@@ -3053,6 +3082,8 @@ func (s *Server) handleUploadClip(w http.ResponseWriter, r *http.Request) {
 		ClipID:       clip.ID,
 		UserSub:      u.GoogleSub,
 		Title:        title,
+		Description:  description,
+		Privacy:      privacy,
 		Status:       cloudstore.JobStatusQueued,
 		StatusDetail: "Waiting for cab daemon to upload to YouTube…",
 		BytesTotal:   clip.SizeBytes,

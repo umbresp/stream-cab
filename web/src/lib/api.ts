@@ -1,3 +1,4 @@
+import type { VideoSettings } from "./youtube";
 import type {
   AdminOverviewResponse,
   CabLogsResponse,
@@ -262,11 +263,11 @@ export function createArcadeAPI(slug: string) {
       });
     },
 
-    uploadClip(clipID: string, title?: string): Promise<{ job: JobItem }> {
+    uploadClip(clipID: string, settings: VideoSettings): Promise<{ job: JobItem }> {
       return fetchJSON<{ job: JobItem }>(`${base}/clips/${encodeURIComponent(clipID)}/upload`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(title ? { title } : {}),
+        body: JSON.stringify(settings),
       });
     },
 

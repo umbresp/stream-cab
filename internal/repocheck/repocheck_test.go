@@ -274,6 +274,26 @@ func TestLogsDoNotIdentifyPlayers(t *testing.T) {
 	}
 }
 
+// The upload dialog has its own copies of what the server uses.
+func TestUploadDialogMatchesTheServer(t *testing.T) {
+	files := repoFiles(t)
+	find := func(name, pattern string) string {
+		m := regexp.MustCompile(pattern).FindSubmatch(files[name])
+		if m == nil {
+			t.Fatalf("%s has nothing like %s", name, pattern)
+		}
+		return string(m[1])
+	}
+	for what, c := range map[string]struct{ file, server, web string }{
+		"default description": {"internal/cloudstore/types.go", `const DefaultVideoDescription = "(.*)"`, `const DEFAULT_VIDEO_DESCRIPTION = "(.*)";`},
+		"title limit":         {"internal/cloudserver/server.go", `maxClipTitleRunes +=\s*(\d+)`, `const VIDEO_TITLE_MAX = (\d+);`},
+	} {
+		if server, web := find(c.file, c.server), find("web/src/lib/youtube.ts", c.web); server != web {
+			t.Errorf("the server's %s is %q, but the website's is %q", what, server, web)
+		}
+	}
+}
+
 // The checks are only useful if they still catch the mistakes they were written for.
 func TestTheChecksCatchMistakes(t *testing.T) {
 	number := "80" + "31" // Split, so that this file passes its own check.
