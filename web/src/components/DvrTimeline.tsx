@@ -16,6 +16,7 @@ import { formatClockTime, formatResultShort, formatScoreShort, formatSpanDuratio
 import type {
   CabView,
   ClipResult,
+  ClipSong,
   DVRAnnotationItem,
   DVRChunkItem,
   DVRSongItem,
@@ -75,6 +76,7 @@ export interface DvrTimelineProps {
     endTime: string;
     title: string;
     result?: ClipResult;
+    song?: ClipSong;
   }) => Promise<boolean>;
   /** Gets the sound waves of the finished chunks. */
   loadWaveforms: () => Promise<WaveformItem[]>;
@@ -182,6 +184,7 @@ export function DvrTimeline({
       /** Such as "946k AA+ RG", or "Failed". */
       result: string;
       clipTitle: string;
+      clipSong: ClipSong;
       tooltip: string;
     };
     type SideLane = {
@@ -327,6 +330,13 @@ export function DvrTimeline({
           pillLabel,
           result: formatResultShort(p?.score, p?.plate) || resultLabel,
           clipTitle,
+          clipSong: {
+            title: baseTitle,
+            player: p?.raw_tag?.split("#")[0]?.trim(),
+            chart: p?.chart,
+            score: p?.score,
+            plate: p?.plate,
+          },
           tooltip,
         });
       });
@@ -1448,7 +1458,7 @@ export function DvrTimeline({
       startTime: new Date(effectiveStartMs).toISOString(),
       endTime: new Date(effectiveEndMs).toISOString(),
       title: trimmedTitle,
-      ...(isOfSong ? { result: clipResult(song.outcome) } : {}),
+      ...(isOfSong ? { result: clipResult(song.outcome), song: song.clipSong } : {}),
     });
     if (ok) clearPick();
   };

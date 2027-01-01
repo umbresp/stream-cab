@@ -209,6 +209,25 @@ func TestManualClipKeepsTheResultOfItsSong(t *testing.T) {
 			t.Errorf("result %q = %d %+v", sent, code, out)
 		}
 	}
+	for _, tc := range []struct {
+		sent any
+		want *cloudstore.ClipSong
+	}{
+		{map[string]any{"title": "Gargoyle", "chart": "S21"}, &cloudstore.ClipSong{Title: "Gargoyle", Chart: "S21"}},
+		{map[string]any{"title": strings.Repeat("x", 121)}, nil},
+		{nil, nil},
+	} {
+		now := time.Now().UTC()
+		var out struct {
+			Clip cloudstore.Clip `json:"clip"`
+		}
+		code := e.call(t, e.aliceCl, "POST", "/api/arcades/club-piu/cabs/piu-1/clips", map[string]any{
+			"start_time": now.Add(-time.Minute), "end_time": now, "title": "Song", "song": tc.sent,
+		}, &out)
+		if got := out.Clip.Song; code != http.StatusAccepted || (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+			t.Errorf("song %v = %d %+v, want %+v", tc.sent, code, got, tc.want)
+		}
+	}
 }
 
 func TestAutoSaveReplacesOldestAutoSavedClip(t *testing.T) {

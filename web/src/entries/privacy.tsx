@@ -95,7 +95,9 @@ function PrivacyPage() {
               is used solely to upload the specific clip you choose, with the visibility you choose (default{" "}
               <code className="rounded bg-bg px-1 py-0.5 font-mono text-xs text-ink">unlisted</code>
               ). Stream Cab cannot read, modify, or delete your existing YouTube videos, playlists,
-              subscriptions, or comments. With each upload we store the title,
+              subscriptions, or comments. If you save upload
+              defaults, we store that title format, description, and visibility for that arcade until you change
+              them or delete your account. With each upload we store the title,
               description, and visibility you chose, and the video ID and visibility YouTube
               returns, so we can retry a failed upload and link you to your video.
             </li>
@@ -225,8 +227,8 @@ function PrivacyPage() {
           <p>
             Opaque account identifiers, invite codes, per-arcade display names and admin lists,
             per-arcade access and permissions, timeline manifests (including low-resolution audio
-            waveform peak arrays for timeline scrubbing), clip metadata (such as its title and
-            whether you passed the song), problem reports, and upload job history are stored in
+            waveform peak arrays for timeline scrubbing), clip metadata (such as its title,
+            its song, game tag name, chart, and score, and whether you passed the song), problem reports, and upload job history are stored in
             Google Cloud Firestore.
           </p>
           <p>

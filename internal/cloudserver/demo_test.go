@@ -445,6 +445,7 @@ func TestDemoContractGolden(t *testing.T) {
 	call(alice, "setJobArchived", "POST", arcade+"/jobs/none/archive", `{"archived":true}`)
 	call(alice, "archiveAllJobs", "POST", arcade+"/jobs/archive-all", "")
 	call(alice, "disconnectYouTube", "DELETE", arcade+"/youtube", "")
+	call(alice, "updateYouTubeDefaults", "PUT", arcade+"/youtube-defaults", `{"privacy":"private"}`)
 	call(alice, "createReport", "POST", arcade+"/reports", `{"problem":"cut_short","clip_id":"clip-ready","note":"Too short"}`)
 	call(alice, "createReport", "POST", arcade+"/reports", fmt.Sprintf(`{"problem":"missing_clip","cab_id":"full-cab","time":%q}`, now.Format(time.RFC3339)))
 

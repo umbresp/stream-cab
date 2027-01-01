@@ -798,6 +798,41 @@ func testArcadeProfiles(t *testing.T, st Store) {
 	}
 }
 
+func TestYouTubeDefaults(t *testing.T) { onEachStore(t, testYouTubeDefaults) }
+
+func testYouTubeDefaults(t *testing.T, st Store) {
+	ctx := context.Background()
+	want := YouTubeDefaults{TitleTemplate: "{song} {chart}", Privacy: VideoPublic}
+	save := func(d *YouTubeDefaults) error { *d = want; return nil }
+	if _, err := st.UpdateArcadeProfileYouTubeDefaults(ctx, "arc", "u1", save); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("update without a profile = %v, want ErrNotFound", err)
+	}
+	if err := st.UpsertArcadeProfile(ctx, ArcadeProfile{ArcadeSlug: "arc", UserSub: "u1", DisplayName: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.UpdateArcadeProfileYouTubeDefaults(ctx, "ARC", "u1", save); err != nil || got != want {
+		t.Fatalf("update = (%+v, %v), want %+v", got, err, want)
+	}
+
+	// They outlive a new name, a disconnect, and a change that fails.
+	if err := st.UpsertArcadeProfile(ctx, ArcadeProfile{ArcadeSlug: "arc", UserSub: "u1", DisplayName: "Al"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ClearArcadeProfileYouTubeTokens(ctx, "arc", "u1"); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("refused")
+	if _, err := st.UpdateArcadeProfileYouTubeDefaults(ctx, "arc", "u1", func(d *YouTubeDefaults) error {
+		d.Privacy = VideoPrivate
+		return refused
+	}); !errors.Is(err, refused) {
+		t.Fatalf("refused update = %v", err)
+	}
+	if p, err := st.GetArcadeProfile(ctx, "arc", "u1"); err != nil || p.YouTubeDefaults != want || p.DisplayName != "Al" {
+		t.Fatalf("profile = (%+v, %v), want %+v", p, err, want)
+	}
+}
+
 func TestLiveTimelineAndHLSGenerations(t *testing.T) { onEachStore(t, testLiveTimelineAndHLSGenerations) }
 
 func testLiveTimelineAndHLSGenerations(t *testing.T, st Store) {
@@ -1104,7 +1139,7 @@ func testAutoSaveStorage(t *testing.T, st Store) {
 
 	// ListPendingClipsByCab prioritizes manual clips ahead of older auto-saved clips.
 	for _, c := range []Clip{
-		{ID: "auto-1", ArcadeSlug: "piu-arc", CabID: "cab-optout", UserSub: "sub-1", Title: "Auto 1", Status: ClipStatusQueued, AutoSaved: true, Result: PlayerFailed, CreatedAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(24 * time.Hour)},
+		{ID: "auto-1", ArcadeSlug: "piu-arc", CabID: "cab-optout", UserSub: "sub-1", Title: "Auto 1", Status: ClipStatusQueued, AutoSaved: true, Result: PlayerFailed, Song: &ClipSong{Title: "Gargoyle", Chart: "S21", Score: 946_500}, CreatedAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(24 * time.Hour)},
 		{ID: "manual-1", ArcadeSlug: "piu-arc", CabID: "cab-optout", UserSub: "sub-1", Title: "Manual 1", Status: ClipStatusQueued, AutoSaved: false, CreatedAt: now.Add(-time.Minute), ExpiresAt: now.Add(24 * time.Hour)},
 		{ID: "auto-2", ArcadeSlug: "piu-arc", CabID: "cab-optout", UserSub: "sub-1", Title: "Auto 2", Status: ClipStatusQueued, AutoSaved: true, CreatedAt: now.Add(-3 * time.Minute), ExpiresAt: now.Add(24 * time.Hour)},
 	} {
@@ -1122,7 +1157,7 @@ func testAutoSaveStorage(t *testing.T, st Store) {
 
 	testAutoSavedClips(t, st)
 
-	// auto_saved is serialized in JSON output, and the result survives an update.
+	// auto_saved is serialized in JSON output, and the result and song survive an update.
 	gotClip, err := st.GetClip(ctx, "auto-1")
 	if err != nil || gotClip.Result != PlayerFailed {
 		t.Fatalf("GetClip auto-1 = (%+v, %v)", gotClip, err)
@@ -1131,7 +1166,7 @@ func testAutoSaveStorage(t *testing.T, st Store) {
 	if err := st.UpdateClip(ctx, gotClip); err != nil {
 		t.Fatalf("UpdateClip auto-1: %v", err)
 	}
-	if gotClip, err = st.GetClip(ctx, "auto-1"); err != nil || gotClip.Result != PlayerPassed {
+	if gotClip, err = st.GetClip(ctx, "auto-1"); err != nil || gotClip.Result != PlayerPassed || gotClip.Song == nil || *gotClip.Song != (ClipSong{Title: "Gargoyle", Chart: "S21", Score: 946_500}) {
 		t.Fatalf("GetClip auto-1 after an update = (%+v, %v)", gotClip, err)
 	}
 	rawJSON, _ := json.Marshal(gotClip)

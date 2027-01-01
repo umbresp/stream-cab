@@ -16,6 +16,7 @@ export interface AccountMenuProps {
   youtubeDisabledHint?: string;
   disconnectingYT?: boolean;
   onDisconnectYouTube?: () => void;
+  onEditUploadDefaults?: () => void;
   signingOut: boolean;
   onSignOut: () => void;
   deletingAccount?: boolean;
@@ -34,6 +35,7 @@ export function AccountMenu({
   youtubeDisabledHint,
   disconnectingYT = false,
   onDisconnectYouTube,
+  onEditUploadDefaults,
   signingOut,
   onSignOut,
   deletingAccount = false,
@@ -362,6 +364,19 @@ export function AccountMenu({
                           </button>
                         ) : null}
                       </div>
+                      {onEditUploadDefaults ? (
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={() => {
+                            closeMenu();
+                            onEditUploadDefaults();
+                          }}
+                          className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border bg-bg px-3 text-xs font-medium text-muted transition hover:border-border-strong hover:text-ink"
+                        >
+                          Upload defaults
+                        </button>
+                      ) : null}
                     </div>
                   ) : (
                     <div className="space-y-2">

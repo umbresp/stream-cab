@@ -8,6 +8,7 @@ import { useConfirmDialog } from "../components/ConfirmDialog";
 import { DemoBanner } from "../components/DemoBanner";
 import { PastUploads } from "../components/PastUploads";
 import { PlayerView } from "../components/PlayerView";
+import { UploadDefaultsDialog } from "../components/UploadDefaultsDialog";
 import { APIError, createArcadeAPI, platformAPI } from "../lib/api";
 import {
   RECENT_ADMIN_KEY,
@@ -19,7 +20,7 @@ import {
   upsertRecentArcade,
 } from "../lib/hub";
 import { reloadWhenCodeIsGone } from "../lib/staleCode";
-import type { AdminPlayer, CabView, ClipItem, GameProfile, JobItem, UserProfile } from "../types";
+import type { AdminPlayer, CabView, ClipItem, GameProfile, JobItem, UserProfile, YouTubeDefaults } from "../types";
 import "../styles.css";
 
 // Most visitors are players, who never see this view.
@@ -120,6 +121,7 @@ function ArcadeApp({ onResetDemo }: { onResetDemo?: () => void }) {
   const [signingOut, setSigningOut] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [disconnectingYT, setDisconnectingYT] = useState(false);
+  const [editingUploadDefaults, setEditingUploadDefaults] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [retryingJobIDs, setRetryingJobIDs] = useState<Set<string>>(() => new Set());
   const [archivingJobIDs, setArchivingJobIDs] = useState<Set<string>>(() => new Set());
@@ -406,6 +408,15 @@ function ArcadeApp({ onResetDemo }: { onResetDemo?: () => void }) {
     [api, bumpMutationSeq, refreshMe],
   );
 
+  const handleSaveUploadDefaults = useCallback(
+    async (defaults: YouTubeDefaults) => {
+      const res = await api.updateYouTubeDefaults(defaults);
+      bumpMutationSeq();
+      setUser((prev) => (prev ? { ...prev, youtube_defaults: res.youtube_defaults } : prev));
+    },
+    [api, bumpMutationSeq],
+  );
+
   const handleDisconnectYouTube = useCallback(async () => {
     if (disconnectingYT) return;
     setAlertMsg("");
@@ -554,11 +565,20 @@ function ArcadeApp({ onResetDemo }: { onResetDemo?: () => void }) {
           youtubeDisabledHint={youtubeDisabledHint}
           disconnectingYT={disconnectingYT}
           onDisconnectYouTube={() => void handleDisconnectYouTube()}
+          onEditUploadDefaults={() => setEditingUploadDefaults(true)}
           signingOut={signingOut}
           onSignOut={() => void handleSignOut()}
           deletingAccount={deletingAccount}
           onDeleteAccount={cfg.demo ? undefined : () => void handleDeleteAccount()}
         />
+        {editingUploadDefaults ? (
+          <UploadDefaultsDialog
+            defaults={user.youtube_defaults}
+            arcade={{ name: arcadeName, timezone: arcadeTimezone }}
+            onSave={handleSaveUploadDefaults}
+            onClose={() => setEditingUploadDefaults(false)}
+          />
+        ) : null}
       </div>
     ) : null;
 
@@ -717,6 +737,7 @@ function ArcadeApp({ onResetDemo }: { onResetDemo?: () => void }) {
           needsReconnect={user.needs_reconnect}
           gameTags={user.game_tags}
           youtubeDisabledHint={youtubeDisabledHint}
+          youtubeDefaults={user.youtube_defaults}
           retryingJobIDs={retryingJobIDs}
           onRetryJob={(id) => void handleRetryJob(id)}
           onClipsUpdated={handleClipsUpdated}

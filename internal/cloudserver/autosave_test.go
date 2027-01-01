@@ -951,6 +951,9 @@ func TestAutoSaveKeepsTheResult(t *testing.T) {
 		out := map[string]string{}
 		for _, c := range clips {
 			out[c.Title] = c.Result
+			if name, _, _ := strings.Cut(c.Title, " "); c.Song == nil || c.Song.Player != name || c.Song.Chart == "" || !strings.Contains(c.Title, c.Song.Title) {
+				t.Errorf("song of %q = %+v", c.Title, c.Song)
+			}
 		}
 		return out
 	}

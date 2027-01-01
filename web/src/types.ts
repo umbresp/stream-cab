@@ -110,6 +110,7 @@ export interface UserProfile {
   access: PlayerAccess;
   youtube_connected: boolean;
   needs_reconnect: boolean;
+  youtube_defaults: YouTubeDefaults;
   game_tags?: Record<string, string>;
 }
 
@@ -330,6 +331,16 @@ export type ClipStatus = "queued" | "extracting" | "uploading" | "ready" | "fail
 
 export type ClipResult = "passed" | "failed" | "unknown";
 
+/** The song that a clip shows. Anything that could not be read is absent. */
+export interface ClipSong {
+  title?: string;
+  /** The game tag without its number. */
+  player?: string;
+  chart?: string;
+  score?: number;
+  plate?: string;
+}
+
 export interface ClipItem {
   id: string;
   cab_id: string;
@@ -346,6 +357,8 @@ export interface ClipItem {
   auto_saved?: boolean;
   /** How the song ended for the player. Absent for clips that are not of a song, and for older clips. */
   result?: ClipResult;
+  /** Absent for clips that are not of one song, and for older clips. */
+  song?: ClipSong;
   video_url?: string;
   download_url?: string;
   thumbnail_url?: string;
@@ -360,6 +373,7 @@ export interface ExtractClipRequest {
   title: string;
   /** Set for a clip of a song from the timeline. */
   result?: ClipResult;
+  song?: ClipSong;
   /** The clip that the player agreed to delete to make room. */
   replace_clip_id?: string;
 }
@@ -375,6 +389,18 @@ export type JobStatus = "queued" | "uploading" | "done" | "failed";
 
 /** Who can watch a video on YouTube. */
 export type VideoPrivacy = "public" | "unlisted" | "private";
+
+/** The settings of an upload other than its title. */
+export interface VideoOptions {
+  description: string;
+  privacy: VideoPrivacy;
+}
+
+/** What the upload dialog starts with. */
+export interface YouTubeDefaults extends VideoOptions {
+  /** Such as "{song} {chart}". Empty to use each clip's own title. See lib/titleTemplate.ts. */
+  title_template: string;
+}
 
 export interface JobItem {
   id: string;

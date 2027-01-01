@@ -51,6 +51,7 @@ const (
 	splitCooldown          = 15 * time.Second
 	staleUploadRetryAfter  = 15 * time.Minute
 	maxClipTitleRunes      = 100
+	maxTitleTemplateRunes  = 200
 	maxVideoDescBytes      = 5000 // YouTube counts bytes here.
 	inviteTTL              = 14 * 24 * time.Hour
 	maxTimelineHLSSegments = 24000 // 24 hours of 4-second segments, and some to spare
@@ -500,6 +501,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/arcades/{slug}/me", s.handleArcadeMe)
 	s.mux.HandleFunc("PUT /api/arcades/{slug}/profile", s.handleUpdateArcadeProfile)
 	s.mux.HandleFunc("DELETE /api/arcades/{slug}/youtube", s.handleDisconnectArcadeYouTube)
+	s.mux.HandleFunc("PUT /api/arcades/{slug}/youtube-defaults", s.handleUpdateYouTubeDefaults)
 	s.mux.HandleFunc("POST /api/arcades/{slug}/join", s.handleArcadeJoin)
 	s.mux.HandleFunc("GET /api/arcades/{slug}/cabs/{cabId}/dvr/timeline", s.handleDVRTimeline)
 	s.mux.HandleFunc("GET /api/arcades/{slug}/cabs/{cabId}/dvr/waveforms", s.handleDVRWaveforms)
@@ -1594,6 +1596,7 @@ func (s *Server) handleArcadeMe(w http.ResponseWriter, r *http.Request) {
 			"access":            toAccessView(access),
 			"youtube_connected": ytConnected,
 			"needs_reconnect":   needsReconnect,
+			"youtube_defaults":  profile.YouTubeDefaults.OrStandard(),
 			"game_tags":         profile.GameTags,
 		},
 		"cabs":  cabViews,
@@ -1752,6 +1755,77 @@ func (s *Server) handleDisconnectArcadeYouTube(w http.ResponseWriter, r *http.Re
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// videoSettingsRequest holds the parts of a request that uploads and upload defaults share. A page
+// can leave out any of them.
+type videoSettingsRequest struct {
+	Description *string `json:"description"`
+	Privacy     *string `json:"privacy"`
+}
+
+// apply changes d as requested. Its error is meant for the player.
+func (r videoSettingsRequest) apply(d *cloudstore.YouTubeDefaults) error {
+	if r.Description != nil {
+		description, err := validateVideoDescription(*r.Description)
+		if err != nil {
+			return err
+		}
+		d.Description = description
+	}
+	if r.Privacy != nil {
+		privacy, ok := cloudstore.ParseVideoPrivacy(*r.Privacy)
+		if !ok {
+			return errors.New("Visibility must be public, unlisted or private.")
+		}
+		d.Privacy = privacy
+	}
+	return nil
+}
+
+func (s *Server) handleUpdateYouTubeDefaults(w http.ResponseWriter, r *http.Request) {
+	arcade, ok := s.loadArcade(w, r)
+	if !ok {
+		return
+	}
+	u, authed := s.currentUser(r)
+	if !authed {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "Please sign in with Google first."})
+		return
+	}
+	var req struct {
+		TitleTemplate *string `json:"title_template"`
+		videoSettingsRequest
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Invalid JSON body."})
+		return
+	}
+	var invalid error
+	saved, err := s.store.UpdateArcadeProfileYouTubeDefaults(r.Context(), arcade.Slug, u.GoogleSub, func(d *cloudstore.YouTubeDefaults) error {
+		*d = d.OrStandard()
+		if invalid = req.apply(d); invalid != nil || req.TitleTemplate == nil {
+			return invalid
+		}
+		d.TitleTemplate = strings.TrimSpace(*req.TitleTemplate)
+		if strings.ContainsAny(d.TitleTemplate, "<>") {
+			invalid = errors.New("Title format cannot contain '<' or '>' characters.")
+		} else if utf8.RuneCountInString(d.TitleTemplate) > maxTitleTemplateRunes {
+			invalid = errors.New("Title format must be 200 characters or fewer.")
+		}
+		return invalid
+	})
+	switch {
+	case invalid != nil:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.Error()})
+	case errors.Is(err, cloudstore.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Connect YouTube for this arcade first."})
+	case err != nil:
+		s.cfg.Logger.Error("UpdateArcadeProfileYouTubeDefaults failed", "arcade", arcade.Slug, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Failed to save your upload defaults."})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"youtube_defaults": saved})
+	}
 }
 
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
@@ -2725,6 +2799,11 @@ func validateClipTitle(raw string) (string, error) {
 	return title, nil
 }
 
+func isSaneClipSong(song *cloudstore.ClipSong) bool {
+	return song != nil && song.Score >= 0 && song.Score <= 1_000_000 &&
+		utf8.RuneCountInString(song.Title) <= 120 && len(song.Player) <= 64 && len(song.Chart) <= 16 && len(song.Plate) <= 32
+}
+
 func validateVideoDescription(raw string) (string, error) {
 	desc := strings.TrimSpace(raw)
 	if strings.ContainsAny(desc, "<>") {
@@ -2752,6 +2831,8 @@ func (s *Server) handleCreateClip(w http.ResponseWriter, r *http.Request) {
 		Title     string `json:"title"`
 		// Result is how the song that the player picked on the timeline ended.
 		Result string `json:"result"`
+		// Song is that song.
+		Song *cloudstore.ClipSong `json:"song"`
 		// ReplaceClipID is the auto-saved clip that the player agreed to lose.
 		ReplaceClipID string `json:"replace_clip_id"`
 	}
@@ -2844,6 +2925,10 @@ func (s *Server) handleCreateClip(w http.ResponseWriter, r *http.Request) {
 	switch req.Result {
 	case cloudstore.PlayerPassed, cloudstore.PlayerFailed, cloudstore.PlayerUnknown:
 		clip.Result = req.Result
+	}
+	// It only fills in the player's own upload titles, so the page may say what it showed.
+	if isSaneClipSong(req.Song) {
+		clip.Song = req.Song
 	}
 	if err := s.store.CreateClip(r.Context(), clip); err != nil {
 		s.cfg.Logger.Error("CreateClip failed", "arcade", authRes.arcade.Slug, "cab_id", authRes.cab.ID, "clip_id", clip.ID, "err", err)
@@ -3013,11 +3098,9 @@ func (s *Server) handleUploadClip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Pages from before players could choose these leave out description and privacy.
 	var req struct {
-		Title       string  `json:"title"`
-		Description *string `json:"description"`
-		Privacy     *string `json:"privacy"`
+		Title string `json:"title"`
+		videoSettingsRequest
 	}
 	if r.Body != nil {
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
@@ -3034,19 +3117,11 @@ func (s *Server) handleUploadClip(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	description, privacy := cloudstore.DefaultVideoDescription, cloudstore.VideoUnlisted
-	if req.Description != nil {
-		if description, err = validateVideoDescription(*req.Description); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-			return
-		}
-	}
-	if req.Privacy != nil {
-		var ok bool
-		if privacy, ok = cloudstore.ParseVideoPrivacy(*req.Privacy); !ok {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Visibility must be public, unlisted or private."})
-			return
-		}
+	// Pages from before players could choose these leave them out.
+	video := cloudstore.YouTubeDefaults{}.OrStandard()
+	if err := req.apply(&video); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
 	}
 
 	if !s.oauthConfigured() {
@@ -3082,8 +3157,8 @@ func (s *Server) handleUploadClip(w http.ResponseWriter, r *http.Request) {
 		ClipID:       clip.ID,
 		UserSub:      u.GoogleSub,
 		Title:        title,
-		Description:  description,
-		Privacy:      privacy,
+		Description:  video.Description,
+		Privacy:      video.Privacy,
 		Status:       cloudstore.JobStatusQueued,
 		StatusDetail: "Waiting for cab daemon to upload to YouTube…",
 		BytesTotal:   clip.SizeBytes,

@@ -285,8 +285,7 @@ func TestUploadDialogMatchesTheServer(t *testing.T) {
 		return string(m[1])
 	}
 	for what, c := range map[string]struct{ file, server, web string }{
-		"default description": {"internal/cloudstore/types.go", `const DefaultVideoDescription = "(.*)"`, `const DEFAULT_VIDEO_DESCRIPTION = "(.*)";`},
-		"title limit":         {"internal/cloudserver/server.go", `maxClipTitleRunes +=\s*(\d+)`, `const VIDEO_TITLE_MAX = (\d+);`},
+		"title limit": {"internal/cloudserver/server.go", `maxClipTitleRunes +=\s*(\d+)`, `const VIDEO_TITLE_MAX = (\d+);`},
 	} {
 		if server, web := find(c.file, c.server), find("web/src/lib/youtube.ts", c.web); server != web {
 			t.Errorf("the server's %s is %q, but the website's is %q", what, server, web)

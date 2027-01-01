@@ -15,8 +15,9 @@ import {
 } from "../lib/filters";
 import { arcadeLoginURL, scrollBehavior, upsertByID } from "../lib/hub";
 import { clipRetentionText, clipsFullMessage } from "../lib/storage";
+import { videoTitle } from "../lib/titleTemplate";
 import type { VideoSettings } from "../lib/youtube";
-import type { CabView, ClipItem, JobItem, PlayerAccess } from "../types";
+import type { CabView, ClipItem, JobItem, PlayerAccess, YouTubeDefaults } from "../types";
 import { AccessGate } from "./AccessGate";
 import { ClipRow, clipRowID } from "./ClipRow";
 import { useConfirmDialog } from "./ConfirmDialog";
@@ -40,6 +41,7 @@ export interface PlayerViewProps {
   needsReconnect?: boolean;
   gameTags?: Record<string, string>;
   youtubeDisabledHint?: string;
+  youtubeDefaults: YouTubeDefaults;
   retryingJobIDs: Set<string>;
   onRetryJob: (jobID: string) => void;
   onClipsUpdated: (updater: ClipItem[] | ((prev: ClipItem[]) => ClipItem[])) => void;
@@ -69,6 +71,7 @@ export function PlayerView({
   needsReconnect = false,
   gameTags,
   youtubeDisabledHint,
+  youtubeDefaults,
   retryingJobIDs,
   onRetryJob,
   onClipsUpdated,
@@ -561,7 +564,11 @@ export function PlayerView({
       {confirmDialog}
       {uploadClip ? (
         <UploadDialog
-          clip={uploadClip}
+          initial={{
+            title: videoTitle(youtubeDefaults.title_template, uploadClip, { name: arcadeName, timezone }),
+            description: youtubeDefaults.description,
+            privacy: youtubeDefaults.privacy,
+          }}
           onUpload={(settings) => handleUploadClip(uploadClip, settings)}
           onClose={() => setUploadClip(null)}
         />

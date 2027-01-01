@@ -347,6 +347,7 @@ export class DemoBackend {
       case "POST 1:join":
         return this.join(ctx, body);
       case "DELETE 1:youtube":
+      case "PUT 1:youtube-defaults":
         throw new HTTPError(403, YOUTUBE_ERROR);
       case "GET 2:commands":
         return this.command(ctx, p1);
@@ -817,6 +818,7 @@ export class DemoBackend {
         access,
         youtube_connected: true,
         needs_reconnect: false,
+        youtube_defaults: { title_template: "", description: "", privacy: "unlisted" },
         game_tags: { ...profile?.tags },
       },
       cabs: approved

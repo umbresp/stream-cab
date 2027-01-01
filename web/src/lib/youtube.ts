@@ -1,7 +1,4 @@
-import type { JobItem, VideoPrivacy } from "../types";
-
-/** The same as DefaultVideoDescription in internal/cloudstore/types.go. A test compares them. */
-export const DEFAULT_VIDEO_DESCRIPTION = "Exported from Stream Cab DVR.";
+import type { JobItem, VideoOptions, VideoPrivacy } from "../types";
 
 /** The same as maxClipTitleRunes in internal/cloudserver/server.go. A test compares them. */
 export const VIDEO_TITLE_MAX = 100;
@@ -11,10 +8,8 @@ export function videoTitleLength(title: string): number {
   return [...title.trim()].length;
 }
 
-export interface VideoSettings {
+export interface VideoSettings extends VideoOptions {
   title: string;
-  description: string;
-  privacy: VideoPrivacy;
 }
 
 export const PRIVACY_OPTIONS: { value: VideoPrivacy; label: string; hint: string }[] = [

@@ -123,8 +123,11 @@ type ArcadeProfile struct {
 	YouTubeRefreshToken string               `json:"-" firestore:"-"`
 	YouTubeAccessToken  string               `json:"-" firestore:"-"`
 	YouTubeTokenExpiry  time.Time            `json:"-" firestore:"youtube_token_expiry"`
-	CreatedAt           time.Time            `json:"created_at" firestore:"created_at"`
-	UpdatedAt           time.Time            `json:"updated_at" firestore:"updated_at"`
+	// YouTubeDefaults is empty until the player saves some. Read it through OrStandard. Lists of
+	// profiles can leave it out.
+	YouTubeDefaults YouTubeDefaults `json:"-" firestore:"youtube_defaults"`
+	CreatedAt       time.Time       `json:"created_at" firestore:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at" firestore:"updated_at"`
 }
 
 // AccessStatus is where a player stands with an arcade. Empty means they never asked to join.
@@ -424,6 +427,16 @@ const (
 	ClipStatusFailed     ClipStatus = "failed"
 )
 
+// ClipSong describes the song that a clip shows, for the player whose clip it is. Anything that
+// could not be read is empty.
+type ClipSong struct {
+	Title  string `json:"title,omitempty" firestore:"title,omitempty"`
+	Player string `json:"player,omitempty" firestore:"player,omitempty"` // The game tag without its number.
+	Chart  string `json:"chart,omitempty" firestore:"chart,omitempty"`
+	Score  int    `json:"score,omitempty" firestore:"score,omitempty"`
+	Plate  string `json:"plate,omitempty" firestore:"plate,omitempty"`
+}
+
 // Clip represents a private MP4 clip, kept for its cab's clip retention, stored on the cab PC and streamed over the tunnel.
 type Clip struct {
 	ID            string     `json:"id" firestore:"id"`
@@ -443,7 +456,9 @@ type Clip struct {
 	AutoSaved     bool       `json:"auto_saved,omitempty" firestore:"auto_saved,omitempty"`
 	// Result is PlayerPassed, PlayerFailed, or PlayerUnknown for a clip of a song. It is "" for
 	// other clips, and for clips from before it was saved.
-	Result    string    `json:"result,omitempty" firestore:"result,omitempty"`
+	Result string `json:"result,omitempty" firestore:"result,omitempty"`
+	// Song is nil for clips that are not of one song, and for clips from before it was saved.
+	Song      *ClipSong `json:"song,omitempty" firestore:"song,omitempty"`
 	CreatedAt time.Time `json:"created_at" firestore:"created_at"`
 	UpdatedAt time.Time `json:"updated_at" firestore:"updated_at"`
 	ExpiresAt time.Time `json:"expires_at" firestore:"expires_at"`
@@ -471,8 +486,7 @@ const (
 	VideoPrivate  VideoPrivacy = "private"
 )
 
-// DefaultVideoDescription describes videos whose player did not write anything else. DEFAULT_VIDEO_DESCRIPTION
-// in web/src/lib/youtube.ts is the same. A test compares them.
+// DefaultVideoDescription describes videos whose player did not write anything else.
 const DefaultVideoDescription = "Exported from Stream Cab DVR."
 
 // ParseVideoPrivacy parses a VideoPrivacy string.
@@ -483,6 +497,23 @@ func ParseVideoPrivacy(raw string) (VideoPrivacy, bool) {
 	default:
 		return "", false
 	}
+}
+
+// YouTubeDefaults is what the upload dialog starts with for a player.
+type YouTubeDefaults struct {
+	// TitleTemplate makes titles out of a clip's song, such as "{song} {chart}". The website fills it
+	// in. If it is empty, videos are called what their clips are.
+	TitleTemplate string       `json:"title_template" firestore:"title_template"`
+	Description   string       `json:"description" firestore:"description"`
+	Privacy       VideoPrivacy `json:"privacy" firestore:"privacy"`
+}
+
+// OrStandard returns the standard settings for players who never saved their own.
+func (d YouTubeDefaults) OrStandard() YouTubeDefaults {
+	if d.Privacy == "" {
+		return YouTubeDefaults{Description: DefaultVideoDescription, Privacy: VideoUnlisted}
+	}
+	return d
 }
 
 // Job represents a YouTube upload job queued on the server and executed directly by the cab daemon.
@@ -626,6 +657,8 @@ type Store interface {
 	EnsureArcadeProfileGameTagLinkedAt(ctx context.Context, arcadeSlug, userSub, gameType string, at time.Time) (time.Time, error)
 	UpdateArcadeProfileYouTubeTokens(ctx context.Context, arcadeSlug, userSub, accessToken, refreshToken string, expiry time.Time) error
 	ClearArcadeProfileYouTubeTokens(ctx context.Context, arcadeSlug, userSub string) error
+	// UpdateArcadeProfileYouTubeDefaults works like UpdateArcadeProfileAccess.
+	UpdateArcadeProfileYouTubeDefaults(ctx context.Context, arcadeSlug, userSub string, update func(*YouTubeDefaults) error) (YouTubeDefaults, error)
 
 	// Users & sessions
 	UpsertUser(ctx context.Context, u User) error
